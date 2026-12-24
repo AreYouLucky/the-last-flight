@@ -18,9 +18,10 @@ Then open http://localhost:5180. To play on a phone on the same Wi-Fi, use
 
 ## Controls
 
-On a phone, swipe and hold anywhere on the screen to steer: the further you slide, the
-harder he turns. **Steering**, on the title and pause screens, switches to tilting the phone
-or to round direction buttons, and sets how sensitive swiping and tilting are. Tilting needs an https address, so it works online but not
+On a phone, slide a finger anywhere on the screen to lead him: he moves as far as your finger
+does, and stays there when you let go. **Steering**, on the title and pause screens, switches
+to a joystick, to tilting the phone or to round direction buttons, and sets how sensitive
+swiping and tilting are. Tilting needs an https address, so it works online but not
 over Wi-Fi with `npm run dev -- --host`. On a computer, use the arrow keys, W A S D or the
 round buttons.
 

@@ -1,14 +1,17 @@
-import type { Direction } from './flight/flight.ts';
+import { TUNING } from './config.ts';
+import type { Direction, Flight } from './flight/flight.ts';
 
 export const STEERINGS = [
-  { id: 'swipe', name: 'Swipe', about: 'Slide a finger anywhere on the screen. The further you slide, the harder he turns.' },
+  { id: 'follow', name: 'Swipe', about: 'Slide a finger anywhere to lead him. He stops when you stop.' },
+  { id: 'joystick', name: 'Joystick', about: 'Slide a finger anywhere, and hold. The further you slide, the harder he turns.' },
   { id: 'tilt', name: 'Tilt', about: 'Lean the phone left or right. Tip the top edge up to climb, down to dive.' },
   { id: 'buttons', name: 'Buttons', about: 'Press the round direction buttons. Swiping works too.' },
 ] as const;
 export type Steering = (typeof STEERINGS)[number]['id'];
 
 const HINTS: Record<Steering, string> = {
-  swipe: 'Swipe and hold anywhere to steer. Fly through the gaps!',
+  follow: 'Slide a finger anywhere to lead him. Fly through the gaps!',
+  joystick: 'Slide and hold anywhere to steer. Fly through the gaps!',
   tilt: 'Tilt your phone to steer. Fly through the gaps!',
   buttons: 'Hold a direction to steer. Fly through the gaps!',
 };
@@ -89,6 +92,93 @@ export class Swipe {
 
   direction(now: number): Direction {
     return this.id !== null || now < this.until ? this.aimed : { x: 0, y: 0 };
+  }
+}
+
+/** Pixels a finger slides to lead him one metre. */
+const PIXELS_PER_METRE = 18;
+/** How hard he heads for the place he is led to, and how much he slows down on the way, so he stops there without passing it. */
+const LEAD = { pull: 14, brake: 2 };
+/** Seconds of wind that he is blown away from that place. Without this, no weather could trouble him. */
+const BLOWN = 0.2;
+
+/** What it takes to know how to steer him somewhere. */
+type Body = Pick<Flight, 'x' | 'y' | 'vx' | 'vy' | 'handling' | 'conditions'>;
+
+/** A finger anywhere on the screen, which leads him: he moves as far as the finger does, then stays there. */
+export class Follow {
+  /** See `reachOf`. */
+  reach = 1;
+  private id: number | null = null;
+  private fingerX = 0;
+  private fingerY = 0;
+  /** Metres the finger asked for since he was last steered. */
+  private asked = { x: 0, y: 0 };
+  /** Where he is led to. Null until he is steered. */
+  private place: { x: number; y: number } | null = null;
+
+  /** Where the finger is, to show it there. */
+  get start(): { x: number; y: number } | null {
+    return this.id === null ? null : { x: this.fingerX, y: this.fingerY };
+  }
+
+  holds(id: number): boolean {
+    return id === this.id;
+  }
+
+  press(id: number, x: number, y: number): void {
+    if (this.id !== null) return;
+    this.id = id;
+    this.fingerX = x;
+    this.fingerY = y;
+  }
+
+  move(id: number, x: number, y: number): void {
+    if (id !== this.id) return;
+    const metres = 1 / (PIXELS_PER_METRE * this.reach);
+    this.asked.x += (x - this.fingerX) * metres;
+    this.asked.y += (this.fingerY - y) * metres;
+    this.fingerX = x;
+    this.fingerY = y;
+  }
+
+  release(id: number): void {
+    if (id === this.id) this.id = null;
+  }
+
+  stop(): void {
+    this.id = null;
+  }
+
+  /** Forgets where he was led to: he levels out where he is. */
+  level(): void {
+    this.place = null;
+    this.asked = { x: 0, y: 0 };
+  }
+
+  /** The way to steer to get him where he is led to. He never turns harder than with the other ways to steer. */
+  steer(body: Body): Direction {
+    const { bounds } = TUNING;
+    const { handling, conditions } = body;
+    const { sideSpeed, climbSpeed, settle, sink } = handling;
+    const within = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+    // Without a place to go, it is where he would glide to a stop.
+    const { x, y } = this.place ?? { x: body.x + body.vx / settle, y: body.y + body.vy / settle };
+    this.place = {
+      x: within(x + this.asked.x, -bounds.side, bounds.side),
+      y: within(y + this.asked.y, bounds.low, bounds.high),
+    };
+    this.asked = { x: 0, y: 0 };
+
+    const speedTo = (place: number, now: number, speed: number, wind: number) => (
+      (place + wind * BLOWN - now) * LEAD.pull - speed * LEAD.brake);
+    const side = speedTo(this.place.x, body.x, body.vx, conditions.push);
+    // He sinks a little by himself, so staying level takes a little climbing.
+    const rise = speedTo(this.place.y, body.y, body.vy, conditions.lift) + sink;
+    return {
+      x: within(side / sideSpeed, -1, 1),
+      y: within(rise / (rise > 0 ? climbSpeed + sink : climbSpeed - sink), -1, 1),
+    };
   }
 }
 

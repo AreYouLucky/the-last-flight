@@ -602,7 +602,7 @@ button:focus-visible {
   display: block;
 }
 
-[data-screen='flying']:is([data-steering='swipe'], [data-steering='tilt']) #pad {
+[data-screen='flying']:is([data-steering='follow'], [data-steering='joystick'], [data-steering='tilt']) #pad {
   display: none;
 }
 
@@ -628,6 +628,14 @@ button:focus-visible {
   border-radius: 50%;
   background: rgb(255 244 220 / 0.35);
   translate: var(--dx) var(--dy);
+}
+
+/* He follows the finger itself, so the ring does too. */
+[data-steering='follow'] #stick {
+  top: -32px;
+  left: -32px;
+  width: 64px;
+  height: 64px;
 }
 
 /* The firework button, under the other thumb. */
@@ -1019,7 +1027,7 @@ button:focus-visible {
 
 .steerings > .choices {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   gap: 7px;
 }
 
@@ -1048,6 +1056,27 @@ button:focus-visible {
   margin: 0;
   accent-color: var(--brass);
   cursor: pointer;
+}
+
+/* Small phones: everything on the pause screen fits without scrolling. */
+@media (max-width: 400px) and (max-height: 640px) {
+  #paused .panel {
+    gap: 9px;
+  }
+
+  #paused .goals {
+    gap: 5px;
+    font-size: 16px;
+  }
+
+  #paused .steerings .item {
+    min-height: 44px;
+  }
+
+  #paused .steering-note {
+    font-size: 15px;
+    line-height: 1.2;
+  }
 }
 
 /* Only for touchscreens: a computer has the arrow keys. */

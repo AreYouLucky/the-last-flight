@@ -337,7 +337,7 @@ const board = new BoardScreen();
 const touchscreen = navigator.maxTouchPoints > 0;
 document.documentElement.toggleAttribute('data-touch', touchscreen);
 /** Computers keep the buttons on the screen, for the mouse. */
-let steering: Steering = loadSteering() ?? (touchscreen && matchMedia('(pointer: coarse)').matches ? 'swipe' : 'buttons');
+let steering: Steering = loadSteering() ?? (touchscreen && matchMedia('(pointer: coarse)').matches ? 'follow' : 'buttons');
 ui.app.dataset.steering = steering;
 new SteeringScreen(steering, (chosen) => {
   steering = chosen;
@@ -378,7 +378,7 @@ function chatter(dt: number): void {
 
 function fly(dt: number): void {
   const { sideSpeed, climbSpeed } = flight.handling;
-  const direction = controls.direction;
+  const direction = controls.steer(flight);
   flight.step(dt, direction);
 
   const { root, body, pose } = chicken;
@@ -411,6 +411,7 @@ function fly(dt: number): void {
 
   const news = flight.news();
   news.forEach(celebrate);
+  if (news.some(({ kind }) => kind === 'gush' || kind === 'swap')) controls.carried();
   for (const { mission, reward } of missions.follow(flight, news)) {
     wardrobe.coins += reward;
     saveWardrobe(wardrobe.state);

@@ -2,7 +2,7 @@ import { COFFEE_URL, GAME_TITLE, TUNING } from './config.ts';
 import type { Direction, Flight, Happening } from './flight/flight.ts';
 import { type Mission, type Missions, missionText } from './flight/missions.ts';
 import { type Conditions, type Sky, isWild } from './flight/weather.ts';
-import { reachOf, type Steering, Swipe, Tilt } from './steering.ts';
+import { Follow, reachOf, type Steering, Swipe, Tilt } from './steering.ts';
 
 const SKY_NAMES: Record<Sky, string> = {
   clear: '', wind: 'Wind', rain: 'Rain', fog: 'Fog', storm: 'Storm', snow: 'Snow', sand: 'Sandstorm',
@@ -179,6 +179,7 @@ export class Controls {
   private readonly pad = find('#pad');
   private readonly stick = find('#stick');
   private readonly swipe = new Swipe();
+  private readonly follow = new Follow();
   private readonly tilt = new Tilt();
   private touch: { id: number; x: number; y: number } | null = null;
 
@@ -232,16 +233,16 @@ export class Controls {
       const { screen } = ui.app.dataset;
       if (event.pointerType === 'mouse' || (screen !== 'flying' && screen !== 'ready')) return;
       if ((event.target as HTMLElement).closest('button, a, #pad')) return;
-      this.swipe.press(event.pointerId, event.clientX, event.clientY, performance.now());
+      this.finger.press(event.pointerId, event.clientX, event.clientY, performance.now());
       this.paintStick(event);
     });
     window.addEventListener('pointermove', (event) => {
-      this.swipe.move(event.pointerId, event.clientX, event.clientY);
+      this.finger.move(event.pointerId, event.clientX, event.clientY);
       this.paintStick(event);
     });
     for (const type of ['pointerup', 'pointercancel'] as const) {
       window.addEventListener(type, (event) => {
-        this.swipe.release(event.pointerId, performance.now());
+        this.finger.release(event.pointerId, performance.now());
         this.paintStick(event);
       });
     }
@@ -249,6 +250,7 @@ export class Controls {
 
   /** Changes how to steer. Call it from a tap. Finishes with what went wrong, or ''. */
   async use(steering: Steering): Promise<string> {
+    if (steering !== ui.app.dataset.steering) this.release();
     ui.app.dataset.steering = steering;
     if (steering === 'tilt') return this.tilt.start();
     this.tilt.stop();
@@ -259,14 +261,33 @@ export class Controls {
   set sensitivity(sensitivity: number) {
     const reach = reachOf(sensitivity);
     this.swipe.reach = reach;
+    this.follow.reach = reach;
     this.tilt.reach = reach;
     // The ring shows how far a full turn is.
     this.stick.style.setProperty('--full', `${this.swipe.full}px`);
   }
 
-  /** At take-off: however the phone is held now is level flight. */
+  /** At take-off: however the phone is held now is level flight, and so is where he is. */
   level(): void {
     this.tilt.level();
+    this.follow.level();
+  }
+
+  /** What a finger on the screen does. */
+  private get finger(): Swipe | Follow {
+    return ui.app.dataset.steering === 'follow' ? this.follow : this.swipe;
+  }
+
+  /** How to steer him now. */
+  steer(flight: Flight): Direction {
+    if (this.finger === this.follow && !this.touch && this.keys.size === 0) return this.follow.steer(flight);
+    this.follow.level();
+    return this.direction;
+  }
+
+  /** The wind threw him, or a clone took his place: he isn't led back to where he was. */
+  carried(): void {
+    this.follow.level();
   }
 
   get direction(): Direction {
@@ -301,6 +322,7 @@ export class Controls {
     this.keys.clear();
     this.touch = null;
     this.swipe.stop();
+    this.follow.stop();
     this.stick.hidden = true;
     this.paint();
   }
@@ -313,11 +335,11 @@ export class Controls {
 
   /** A faint ring where the finger landed, with a dot under the finger. */
   private paintStick(finger: PointerEvent): void {
-    const { start } = this.swipe;
+    const { start } = this.finger;
     this.stick.hidden = !start;
     if (!start) return;
     // Another finger, such as the one on the firework button, doesn't count.
-    if (!this.swipe.holds(finger.pointerId)) return;
+    if (!this.finger.holds(finger.pointerId)) return;
     this.stick.style.translate = `${start.x}px ${start.y}px`;
     this.stick.style.setProperty('--dx', `${finger.clientX - start.x}px`);
     this.stick.style.setProperty('--dy', `${finger.clientY - start.y}px`);

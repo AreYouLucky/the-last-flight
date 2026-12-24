@@ -35,17 +35,21 @@ title screen.
 
 | Action | Phone | Desktop | Built |
 | --- | --- | --- | --- |
-| Steer left, right, up, down and diagonally | Swipe and hold anywhere. Or tilt the phone, or round direction buttons, chosen under Steering | Arrow keys, W A S D or round buttons | Yes |
+| Steer left, right, up, down and diagonally | Slide a finger anywhere to lead him. Or a joystick, tilting the phone, or round direction buttons, chosen under Steering | Arrow keys, W A S D or round buttons | Yes |
 | Light a firework | Firework button | Space or Enter | Yes |
 | Pause | Button at the top right | P or Escape | Yes |
 
-Let go and he glides level, slowly sinking.
+With Swipe he goes where the finger leads him: 18 pixels for each metre. He stops when it
+stops, and holds his height and place when it lifts. Wind still blows him aside, a gush
+still throws him, and he can't turn faster than with the buttons.
 
-Swiping and tilting steer more the further the finger slides or the phone leans. Fully over
-is the same as a direction button, so no way of steering is faster than another. A quick
-flick carries on for a moment. However the phone is held at take-off, or after a pause,
-counts as level. The sensitivity setting changes how far to slide or lean for a full turn,
-never how fast he turns at most. A swipe wins over tilting, so it also helps when there is no motion sensor.
+With the other ways, let go and he glides level, slowly sinking.
+
+The joystick and tilting steer more the further the finger slides or the phone leans. Fully
+over is the same as a direction button, so no way of steering is faster than another. A quick
+flick with the joystick carries on for a moment. However the phone is held at take-off, or after a pause,
+counts as level. The sensitivity setting changes how far to slide or lean,
+never how fast he turns at most. A finger on the screen wins over tilting, so it also helps when there is no motion sensor.
 
 The game also pauses by itself when the page is hidden, such as during a phone call. It goes
 on after a countdown from three. Stopping from the pause screen keeps the points and coins.

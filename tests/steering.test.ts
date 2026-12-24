@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FIRST_KIT } from '../src/flight/equipment.ts';
+import { FIRST_KIT, type Kit } from '../src/flight/equipment.ts';
 import { Flight } from '../src/flight/flight.ts';
-import { holdOf, lean, NORMAL, reachOf, SENSITIVITIES, Swipe, tiltDirection } from '../src/steering.ts';
+import { Follow, holdOf, lean, NORMAL, reachOf, SENSITIVITIES, Swipe, tiltDirection } from '../src/steering.ts';
+import { everyKit, seeded } from './pilot.ts';
 
 const near = (value: number, wanted: number, room = 0.01) => assert.ok(Math.abs(value - wanted) <= room, `${value} is not ${wanted}`);
 
@@ -112,4 +113,159 @@ test('a higher sensitivity needs a smaller move, but never turns him faster', ()
     assert.ok(turns[i][0] > turns[i - 1][0] && turns[i][1] > turns[i - 1][1], `${SENSITIVITIES[i]}: ${turns[i]} after ${turns[i - 1]}`);
   }
   assert.ok(turns[0][0] > 0 && turns[0][1] > 0, 'the lowest still answers');
+});
+
+/** Pixels to lead him one metre at normal sensitivity. */
+const METRE = 18;
+
+/** Clear air, with nothing to hit or collect. */
+function openAir(kit: Kit = FIRST_KIT): Flight {
+  const flight = new Flight(kit, () => 0.5);
+  Object.assign(flight, { at: 0, x: 0, y: 8, vx: 0, vy: 0, lookAhead: () => {} });
+  flight.obstacles.length = 0;
+  flight.pickups.length = 0;
+  return flight;
+}
+
+/** Flies on for some seconds, and returns the furthest he got to the right and up. */
+function fly(flight: Flight, follow: Follow, seconds: number, fps = 60): { x: number; y: number } {
+  const far = { x: flight.x, y: flight.y };
+  for (let i = 0; i < seconds * fps; i += 1) {
+    flight.step(1 / fps, follow.steer(flight));
+    far.x = Math.max(far.x, flight.x);
+    far.y = Math.max(far.y, flight.y);
+  }
+  return far;
+}
+
+test('he goes as far as the finger leads him, stops there and stays, whatever he wears', () => {
+  for (const kit of everyKit) {
+    for (const fps of [30, 60]) {
+      const flight = openAir(kit);
+      const follow = new Follow();
+      follow.press(1, 100, 500);
+      follow.move(1, 100 + 3 * METRE, 500 - 3 * METRE);
+      const far = fly(flight, follow, 0.9, fps);
+      follow.release(1);
+      const name = `${Object.values(kit).join(' ')} at ${fps} frames`;
+      assert.ok(Math.abs(flight.x - 3) < 0.25 && Math.abs(flight.y - 11) < 0.25, `${name}: at ${flight.x}, ${flight.y}`);
+      assert.ok(far.x < 3.2 && far.y < 11.2, `${name}: went as far as ${far.x}, ${far.y}`);
+      fly(flight, follow, 2, fps);
+      near(flight.x, 3, 0.05);
+      near(flight.y, 11, 0.05);
+    }
+  }
+});
+
+test('without a finger he glides level from where he is', () => {
+  const flight = openAir();
+  flight.vx = 6;
+  fly(flight, new Follow(), 3);
+  near(flight.x, 6 / flight.handling.settle, 0.3);
+  near(flight.y, 8, 0.05);
+});
+
+test('lifting the finger and sliding again leads him further, and a second finger changes nothing', () => {
+  const flight = openAir();
+  const follow = new Follow();
+  for (const id of [1, 2]) {
+    follow.press(id, 200, 500);
+    follow.press(9, 10, 10);
+    follow.move(9, 300, 300);
+    follow.release(9);
+    follow.move(id, 200 - 2 * METRE, 500);
+    follow.release(id);
+    fly(flight, follow, 0.2);
+  }
+  fly(flight, follow, 1.5);
+  near(flight.x, -4, 0.05);
+});
+
+test('turning back works at once at the edge, however far the finger went', () => {
+  const flight = openAir();
+  const follow = new Follow();
+  follow.press(1, 0, 500);
+  follow.move(1, 60 * METRE, 500);
+  fly(flight, follow, 2);
+  follow.move(1, 58 * METRE, 500);
+  fly(flight, follow, 1);
+  near(flight.x, 8, 0.1);
+});
+
+test('he is not led back after the wind threw him', () => {
+  const flight = openAir();
+  const follow = new Follow();
+  fly(flight, follow, 0.5);
+  flight.vx = 20;
+  follow.level();
+  fly(flight, follow, 2);
+  near(flight.x, 20 / flight.handling.settle, 1);
+});
+
+test('strong wind still blows him off his place', () => {
+  const flight = openAir();
+  const steady = { ...flight.conditions, push: 6.5 };
+  Object.defineProperty(flight, 'conditions', { get: () => steady, set: () => {} });
+  fly(flight, new Follow(), 3);
+  assert.ok(flight.x > 1 && flight.x < 2.5, `blown to ${flight.x}`);
+});
+
+test('leading him is never faster than the buttons', () => {
+  const led = openAir();
+  const pressed = openAir();
+  const follow = new Follow();
+  follow.press(1, 0, 0);
+  follow.move(1, 60 * METRE, -60 * METRE);
+  for (let i = 0; i < 40; i += 1) {
+    led.step(1 / 60, follow.steer(led));
+    pressed.step(1 / 60, { x: 1, y: 1 });
+    assert.ok(led.x <= pressed.x + 1e-9 && led.y <= pressed.y + 1e-9);
+  }
+});
+
+test('a more sensitive finger leads him further', () => {
+  const places = SENSITIVITIES.map((_, sensitivity) => {
+    const flight = openAir();
+    const follow = new Follow();
+    follow.reach = reachOf(sensitivity);
+    follow.press(1, 0, 0);
+    follow.move(1, 3 * METRE, 0);
+    fly(flight, follow, 2);
+    return flight.x;
+  });
+  near(places[NORMAL], 3, 0.05);
+  for (let i = 1; i < places.length; i += 1) assert.ok(places[i] > places[i - 1] + 0.3, String(places));
+});
+
+test('a thumb with slow reactions gets through the course', () => {
+  const flown = Array.from({ length: 21 }, (_, seed) => {
+    const flight = new Flight(FIRST_KIT, seeded(seed + 1));
+    const follow = new Follow();
+    follow.press(1, 0, 0);
+    const finger = { x: 0, y: 0 };
+    let goal = { x: 0, y: 0 };
+    let next: object | undefined;
+    /** What was on the screen in the last 0.3 seconds: nobody reacts at once. */
+    const seen: { gap: object | undefined; x: number; y: number }[] = [];
+    while (flight.at < 3000 && !flight.crashed) {
+      const gap = flight.obstacles.find(({ at }) => at > flight.at);
+      const path = gap?.path ?? { x: 0, y: 8 };
+      seen.push({ gap, x: path.x - flight.x, y: flight.y - path.y });
+      const now = seen.length > 18 ? seen.shift() : undefined;
+      // One slide for each gap, no faster than 400 pixels a second.
+      if (now && now.gap !== next) {
+        next = now.gap;
+        goal = { x: finger.x + now.x * METRE, y: finger.y + now.y * METRE };
+      }
+      const away = Math.hypot(goal.x - finger.x, goal.y - finger.y);
+      const share = Math.min(1, 400 / 60 / Math.max(away, 0.001));
+      finger.x += (goal.x - finger.x) * share;
+      finger.y += (goal.y - finger.y) * share;
+      follow.move(1, finger.x, finger.y);
+      flight.step(1 / 60, follow.steer(flight));
+      if (flight.news().some(({ kind }) => kind === 'gush' || kind === 'swap')) follow.level();
+    }
+    return flight.at;
+  }).sort((one, other) => one - other);
+  assert.ok(flown[10] > 1000, `${flown[10]} m halfway down the list`);
 });
