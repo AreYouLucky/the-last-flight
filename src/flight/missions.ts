@@ -1,3 +1,4 @@
+import { POWERS } from './pickups.ts';
 import type { Flight, Happening } from './flight.ts';
 import { isWild } from './weather.ts';
 
@@ -22,7 +23,7 @@ const KINDS: Record<Goal, Kind> = {
   close: { steps: [2, 4, 8, 12], text: (n) => `Make ${n} close calls` },
   powers: { steps: [2, 4, 6, 10], text: (n) => `Catch ${n} power eggs` },
   wild: { steps: [200, 400, 700, 1200], text: (n) => `Fly ${metres(n)} in a storm, sandstorm or snow` },
-  eagle: { steps: [1, 2, 3], text: (n) => `Beat ${some(n, 'the giant eagle', 'giant eagles')}` },
+  eagle: { steps: [1, 2, 3], text: (n) => `Beat ${some(n, 'a boss', 'bosses')}` },
 };
 const GOALS = Object.keys(KINDS) as Goal[];
 
@@ -98,7 +99,7 @@ export class Missions {
         case 'coins': return times('coin');
         case 'smash': return times('smash');
         case 'close': return times('close');
-        case 'powers': return times('push', 'clone', 'rebirth');
+        case 'powers': return times(...POWERS);
         case 'fireworks': return times('fire');
         case 'gushes': return times('gush');
         case 'eagle': return times('won');

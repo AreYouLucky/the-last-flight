@@ -8,6 +8,7 @@ import { Playlist } from './playlist.ts';
 import { TRACKS, type Track } from './tracks.ts';
 import { type Mood, Music } from './music.ts';
 import { hiss } from './synth.ts';
+import { LOUDEST, type Volumes } from '../saves.ts';
 
 /** Coins closer together than this count as one row. */
 const ROW_SECONDS = 1;
@@ -91,7 +92,7 @@ class Loop {
 
 interface Live {
   context: AudioContext;
-  all: GainNode;
+  gains: Record<keyof Volumes, GainNode>;
   effects: GainNode;
   music: Music;
   coins?: { one: AudioBuffer; many: AudioBuffer };
@@ -109,10 +110,12 @@ export class Sound {
   private mood: Mood = 'quiet';
   private row = 0;
   private lastCoin = 0;
+  private volumes: Volumes;
 
   /** Without a `track` it plays the mix. */
-  constructor(on: boolean, track: Track | null) {
+  constructor(on: boolean, track: Track | null, volumes: Volumes) {
     this.on = on;
+    this.volumes = volumes;
     this.mixing = track === null;
     this.track = track ?? this.mix.next();
     const wake = () => this.wake();
@@ -128,6 +131,19 @@ export class Sound {
     this.on = on;
     if (on) this.wake();
     this.settle();
+  }
+
+  /** Turns the sound up or down. */
+  setVolumes(volumes: Volumes): void {
+    this.volumes = volumes;
+    if (!this.live) return;
+    const { context, gains } = this.live;
+    for (const name of ['all', 'music', 'effects'] as const) gains[name].gain.setTargetAtTime(this.gain(name), context.currentTime, 0.03);
+  }
+
+  /** Squared, because ears hear it that way. */
+  private gain(name: keyof Volumes): number {
+    return VOLUME[name] * (this.volumes[name] / LOUDEST) ** 2;
   }
 
   /** Plays one track, or the mix without one. Finishes when it plays. Without sound, it is only kept for later. */
@@ -147,9 +163,11 @@ export class Sound {
     if (!this.live) {
       try {
         const context = new AudioContext();
-        const { all, music, effects } = mixer(context);
+        const gains = mixer(context);
+        const { music, effects } = gains;
+        for (const name of ['all', 'music', 'effects'] as const) gains[name].gain.value = this.gain(name);
         this.live = {
-          context, all, effects,
+          context, gains, effects,
           music: new Music(context, music),
           wind: new Loop(context, effects, 'bandpass', 300),
           rain: new Loop(context, effects, 'highpass', 3500),
@@ -196,12 +214,15 @@ export class Sound {
     if (live.coins) ring(live.context, live.effects, live.coins, now + 0.005, this.row);
   }
 
-  /** Call every frame. `speed` is his speed: 0 is standing, 1 is the normal top speed. */
-  update(mood: Mood, speed: number, weather?: Conditions): void {
+  /**
+   * Call every frame. `speed` is his speed: 0 is standing, 1 is the normal top speed. `drive`, from 0
+   * to 1, is how strongly drums join the music. While `fighting`, the music for the bosses plays.
+   */
+  update(mood: Mood, speed: number, weather?: Conditions, drive = 0, fighting = false): void {
     this.mood = mood;
     const live = this.ready;
     if (!live) return;
-    live.music.set(mood);
+    live.music.set(mood, drive, fighting);
     const gusts = Math.abs(weather?.push ?? 0) / 5;
     live.wind.set(speed * 0.13 + gusts * 0.16 * Math.min(1, speed), 220 + speed * 520 + gusts * 260);
     live.rain.set((weather?.rain ?? 0) * 0.11, 3500);

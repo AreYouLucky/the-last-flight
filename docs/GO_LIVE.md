@@ -10,6 +10,10 @@ table in **Supabase**. Both have a free plan that is enough to start with.
 2. Open **SQL Editor**. Paste in and run each of these once, in this order:
    1. [`20261224000000_leaderboard.sql`](../supabase/migrations/20261224000000_leaderboard.sql)
    2. [`20261224120000_points.sql`](../supabase/migrations/20261224120000_points.sql)
+   3. [`20261225000000_stages.sql`](../supabase/migrations/20261225000000_stages.sql)
+
+   If the leaderboard is already online, run only the ones that are new, **before** the new
+   game goes online. Otherwise the best scores of the later stages may be refused.
 3. From the project's settings, copy two things:
    - the **project URL**, like `https://abcd.supabase.co`
    - the **publishable key**, which starts with `sb_publishable_`

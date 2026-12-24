@@ -1,9 +1,12 @@
 import { TUNING } from '../config.ts';
+import { type Random, columns, spread } from './around.ts';
+import { BOSS_NAMES, type Boss, Bosses, attackOf } from './bosses.ts';
 import type { Handling } from './equipment.ts';
 import { type Pickup, pickupsBetween } from './pickups.ts';
+import { Pace, ramp } from './stages.ts';
 import { CALM, type Trouble } from './weather.ts';
 
-export type Look = 'rock' | 'log' | 'branch' | 'bolt';
+export type Look = 'rock' | 'log' | 'branch' | 'bolt' | 'ray' | 'geyser';
 
 /** A round bar standing across the flight path: from (ax, ay) to (bx, by), `r` thick. */
 export interface Bar {
@@ -19,7 +22,7 @@ export interface Bar {
 
 /** An animal, an arrow or a burning log. It moves, and is at (x, y) at the moment he reaches it. */
 export interface Flyer {
-  look: 'bird' | 'bat' | 'blaze' | 'piranha' | 'arrow' | 'feather' | 'eagle';
+  look: 'bird' | 'bat' | 'blaze' | 'piranha' | 'arrow' | 'feather' | 'eagle' | 'fireball' | 'snake' | 'laser' | 'yetimite' | 'spark' | 'whale' | 'net';
   x: number;
   y: number;
   r: number;
@@ -31,8 +34,10 @@ export interface Flyer {
   dash?: number;
   /** A piranha leaps out of the water, and an arrow or feather is shot, when he is this many metres away. */
   starts?: number;
-  /** Where an arrow or a feather is shot from, and where the eagle starts to swoop. */
+  /** Where it is shot or thrown from, and where the eagle starts to swoop. */
   from?: { x: number; y: number };
+  /** How much higher than a straight line it is thrown, halfway. */
+  arc?: number;
 }
 
 export interface Obstacle {
@@ -47,14 +52,22 @@ export interface Obstacle {
   struck?: boolean;
   /** Archers on their watchtowers. They only shoot: he can't reach them. */
   goblins: { x: number; y: number }[];
-  /** Part of the eagle's attack, with the number of attacks still to come after this one. */
-  eagle?: { left: number };
+  /** How far the bars slide sideways and up while he is on his way here. See `slideAt`. */
+  slide?: { x: number; y: number };
+  /** Part of the attack of a boss, with the number of attacks still to come after this one, and where the boss is. */
+  boss?: { kind: Boss; left: number; from: { x: number; y: number }[] };
+  /** When it strikes, he is turned to stone for a moment. */
+  freezes?: boolean;
+  /** The number of the stage that begins here. */
+  stage?: number;
   /** Set on the first of its kind, to announce it. */
   debut?: string;
   /** True if it already cost him a clone. It can't hurt him twice. */
   passed?: boolean;
   /** Seconds since it was pushed out of the way, if it was. */
   pushed?: number;
+  /** True if the sword cut it in half. Then `pushed` counts too. */
+  sliced?: boolean;
   /** What there is to collect on the way here. */
   pickups: Pickup[];
 }
@@ -64,16 +77,30 @@ const DEEP = -2;
 
 /** Where a flyer is when he still has `ahead` metres to go. */
 export function flyerAt(flyer: Flyer, ahead: number): { x: number; y: number } {
-  const { x, y, weaveX, weaveY, often, dash = 0, starts, from } = flyer;
+  const { x, y, weaveX, weaveY, often, dash = 0, starts, from, arc = 0 } = flyer;
   if (starts && from) {
     const share = Math.min(1, ahead / starts);
-    return { x: x + (from.x - x) * share, y: y + (from.y - y) * share };
+    return {
+      x: x + (from.x - x) * share + weaveX * Math.sin(ahead * often),
+      y: y + (from.y - y) * share + weaveY * Math.sin(ahead * often * 1.6) + arc * 4 * share * (1 - share),
+    };
   }
   if (starts) return { x, y: y - (y - DEEP) * Math.min(1, Math.abs(ahead) / starts) ** 2 };
   return { x: x + weaveX * Math.sin(ahead * often) + dash * ahead, y: y + weaveY * Math.sin(ahead * often * 1.6) };
 }
 
-const { difficulty, bounds, course, eagle, hitRadius, joins, strike } = TUNING;
+const { bosses, bounds, course, hitRadius, joins, strike } = TUNING;
+
+/** Sliding bars come to rest this many metres before he gets there, so the way through is never a surprise. */
+const SETTLED = 4;
+
+/** How far the bars are from where they will be, when he still has `ahead` metres to go. */
+export function slideAt({ slide }: Obstacle, ahead: number): { x: number; y: number } {
+  if (!slide) return NOWHERE;
+  const swing = Math.sin(Math.max(0, ahead - SETTLED) * 0.045);
+  return { x: slide.x * swing, y: slide.y * swing };
+}
+const NOWHERE = { x: 0, y: 0 };
 
 /** Bars start behind the canyon walls. */
 const WALL = 17;
@@ -82,15 +109,6 @@ const TOWER_SIDE = bounds.side + 2.4;
 const PATH_SIDE = bounds.side - 1.5;
 const PATH_LOW = bounds.low + 1;
 const PATH_HIGH = bounds.high - 1.5;
-
-function ramp({ start, end }: { start: number; end: number }, flown: number): number {
-  const metres = Math.max(0, flown);
-  return start + (end - start) * (metres / (metres + difficulty.halfwayMetres));
-}
-
-export const speedAt = (flown: number) => ramp(difficulty.speed, flown);
-export const clearanceAt = (flown: number) => ramp(difficulty.clearance, flown);
-export const spacingAt = (flown: number) => speedAt(flown) * ramp(difficulty.secondsBetween, flown);
 
 /** How far he can move from a standstill in `seconds`, given his top speed on that axis. */
 function travel(topSpeed: number, response: number, seconds: number): number {
@@ -106,31 +124,32 @@ export function distanceToBar(x: number, y: number, bar: Bar): number {
   return Math.hypot(x - bar.ax - dx * t, y - bar.ay - dy * t) - bar.r;
 }
 
-/** True if his body touches the obstacle. `ahead` is how far in front of him it is. */
-export function touches(x: number, y: number, ahead: number, obstacle: Obstacle): boolean {
+/** True if his body touches the obstacle. `ahead` is how far in front of him it is, and `body` how big he is. */
+export function touches(x: number, y: number, ahead: number, obstacle: Obstacle, body: number = hitRadius): boolean {
   if (Math.abs(ahead) > 4 || obstacle.pushed !== undefined || obstacle.passed) return false;
+  const slid = slideAt(obstacle, ahead);
   const hitsBar = obstacle.bars.some((bar) => {
-    const across = Math.max(0, distanceToBar(x, y, bar) + bar.r);
-    return Math.hypot(across, ahead) < bar.r + hitRadius;
+    const across = Math.max(0, distanceToBar(x - slid.x, y - slid.y, bar) + bar.r);
+    return Math.hypot(across, ahead) < bar.r + body;
   });
   return hitsBar || obstacle.flyers.some((flyer) => {
     const now = flyerAt(flyer, ahead);
-    return Math.hypot(now.x - x, now.y - y, ahead) < flyer.r + hitRadius;
+    return Math.hypot(now.x - x, now.y - y, ahead) < flyer.r + body;
   });
 }
 
 /** How far his body is from the nearest part of an obstacle he is passing. Below 0 is a hit. */
-export function roomToSpare(x: number, y: number, ahead: number, { bars, flyers }: Obstacle): number {
+export function roomToSpare(x: number, y: number, ahead: number, obstacle: Obstacle, body: number = hitRadius): number {
+  const slid = slideAt(obstacle, ahead);
   return Math.min(
-    ...bars.map((bar) => distanceToBar(x, y, bar)),
-    ...flyers.map((flyer) => {
+    ...obstacle.bars.map((bar) => distanceToBar(x - slid.x, y - slid.y, bar)),
+    ...obstacle.flyers.map((flyer) => {
       const now = flyerAt(flyer, ahead);
       return Math.hypot(now.x - x, now.y - y) - flyer.r;
     }),
-  ) - hitRadius;
+  ) - body;
 }
 
-type Random = () => number;
 type Builder = (x: number, y: number, clearance: number, random: Random) => Bar[];
 
 /** Tall rock columns to weave between. */
@@ -197,34 +216,9 @@ const branches: Builder = (x, y, clearance, random) => {
 };
 
 /** Lightning that comes straight down. A glow shows where, well before it strikes. */
-const lightning: Builder = (x, y, clearance, random) => {
-  void y;
-  const r = 0.7;
-  const bolts: Bar[] = [];
-  for (const side of [-1, 1]) {
-    let away = clearance + r + random() * 1.5;
-    while (Math.abs(x + side * away) < bounds.side + 2) {
-      bolts.push({ look: 'bolt', ax: x + side * away, ay: -2, bx: x + side * away, by: 34, r });
-      away += 4 + random() * 3;
-    }
-  }
-  return bolts;
-};
+const lightning: Builder = (x, _, clearance, random) => columns('bolt', x, clearance, random);
 
 type Flock = (x: number, y: number, clearance: number, random: Random) => Flyer[];
-
-/** Spreads flyers around the way through, `apart` from each other. */
-function spread(count: number, apart: number, x: number, y: number, space: number, random: Random): { x: number; y: number }[] {
-  const spots: { x: number; y: number }[] = [];
-  for (let tries = 0; tries < 80 && spots.length < count; tries++) {
-    const angle = random() * Math.PI * 2;
-    const away = space + random() * 5;
-    const spot = { x: x + Math.cos(angle) * away, y: y + Math.sin(angle) * away };
-    const inside = Math.abs(spot.x) < bounds.side + 1 && spot.y > 1.2 && spot.y < bounds.high + 1;
-    if (inside && spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > apart)) spots.push(spot);
-  }
-  return spots;
-}
 
 /** Crows that sweep from side to side together, so the opening moves with them. */
 const birds: Flock = (x, y, clearance, random) => {
@@ -270,27 +264,6 @@ const arrows: Flock = (x, y, clearance, random) => {
   ));
 };
 
-/** What the eagle does, in turn: throw feathers, or swoop at him. */
-const ATTACKS = ['feathers', 'feathers', 'swoop', 'feathers', 'swoop', 'feathers', 'swoop'] as const;
-export const EAGLE_ATTACKS = ATTACKS.length;
-const EAGLE_SIZE = 1.7;
-
-/** Feathers like daggers, thrown by the eagle. */
-const feathers = (count: number, x: number, y: number, clearance: number, from: { x: number; y: number }, random: Random): Flyer[] =>
-  spread(count, 2.2, x, y, clearance + 0.4 + 0.75, random).map((spot) => (
-    { look: 'feather', r: 0.4, ...spot, weaveX: 0, weaveY: 0, often: 0, starts: eagle.ahead, from }
-  ));
-
-/** The eagle itself. It aims at the last way through, so staying there is a bad idea. */
-function swoop(x: number, y: number, clearance: number, from: { x: number; y: number }, last: { x: number; y: number }): Flyer {
-  const space = clearance + EAGLE_SIZE + 0.7;
-  const away = Math.hypot(last.x - x, last.y - y);
-  // Straight up from the way through, if that is just where he was.
-  const [wayX, wayY] = away < 0.1 ? [0, 1] : [(last.x - x) / away, (last.y - y) / away];
-  const far = Math.max(space, away);
-  return { look: 'eagle', r: EAGLE_SIZE, x: x + wayX * far, y: y + wayY * far, weaveX: 0, weaveY: 0, often: 0, starts: eagle.ahead, from };
-}
-
 interface Kind {
   /** The score it joins at. */
   from: number;
@@ -298,14 +271,16 @@ interface Kind {
   /** What to call out when it first turns up. */
   debut?: string;
   bars?: Builder;
+  /** Which way its bars can slide, and how far. */
+  slide?: { x: number; y: number };
   flyers?: Flock;
 }
 
 /** Every kind of obstacle, in the order they join. */
 const KINDS: Kind[] = [
-  { from: 0, strikes: 0, bars: pillars },
-  { from: 0, strikes: 0, bars: logs },
-  { from: 0, strikes: 0, bars: arch },
+  { from: 0, strikes: 0, bars: pillars, slide: { x: 3.4, y: 0 } },
+  { from: 0, strikes: 0, bars: logs, slide: { x: 0, y: 2.4 } },
+  { from: 0, strikes: 0, bars: arch, slide: { x: 3.4, y: 0 } },
   { from: 0, strikes: 0, bars: branches },
   { from: joins.crows, strikes: strike.crows, debut: 'Crows!', flyers: birds },
   { from: joins.piranhas, strikes: strike.piranhas, debut: 'Piranhas!', flyers: piranhas },
@@ -314,6 +289,7 @@ const KINDS: Kind[] = [
   { from: joins.fire, strikes: strike.fire, debut: 'Fire!', flyers: blaze },
   { from: joins.lightning, strikes: strike.lightning, debut: 'Lightning!', bars: lightning },
 ];
+const LIGHTNING = KINDS.length - 1;
 const FIRST_KINDS = KINDS.filter(({ from }) => from === 0).length;
 
 /**
@@ -331,19 +307,23 @@ export class Course {
   /** How many kinds have turned up. */
   private known = FIRST_KINDS;
   private paired = false;
-  /** The eagle's attacks still to make, and the score it comes back at. */
+  /** The boss that is after him, and the attacks it still has to make. */
+  private boss: Boss | null = null;
   private attacks = 0;
-  private nextEagle: number = eagle.first;
+  private readonly bosses: Bosses;
   private lastAt = 0;
+  /** How hard it is at each distance. He flies at its speed. */
+  readonly pace = new Pace();
 
   constructor(handling: Handling, random: Random = Math.random) {
     this.handling = handling;
     this.random = random;
+    this.bosses = new Bosses(random);
   }
 
-  /** Sends the eagle away before it is done. */
-  chaseOffEagle(): void {
-    this.attacks = 0;
+  /** Sends the boss away before it is done. */
+  chaseOff(score: number): void {
+    if (this.boss) this.endFight(score);
   }
 
   /** Distance of the obstacle that `next()` will return. */
@@ -356,15 +336,22 @@ export class Course {
    * weather on the way there, so the way through can always be reached.
    */
   next(score = this.nextAt, trouble: Trouble = CALM): Obstacle {
-    const { random, handling } = this;
     const at = this.nextAt;
+    const isNew = this.pace.reach(score, at);
+    const obstacle = this.make(at, score, trouble);
+    return isNew ? { ...obstacle, stage: this.pace.stageAt(at) } : obstacle;
+  }
+
+  private make(at: number, score: number, trouble: Trouble): Obstacle {
+    const { random, handling, pace } = this;
+    const stage = pace.at(at);
     const before = { at: this.lastAt, x: this.x, y: this.y };
-    const clearance = clearanceAt(at);
-    const seconds = Math.max(0, spacingAt(at) - 4) / speedAt(at);
+    const clearance = pace.clearanceAt(at, trouble.push / handling.sideSpeed);
+    const seconds = Math.max(0, pace.spacingAt(at) - 4) / pace.speedAt(at);
 
     const slowed = 1 - trouble.drag;
     const pick = (from: number, topSpeed: number, low: number, high: number) => {
-      const reach = travel(topSpeed, handling.response * slowed, seconds) * course.reach;
+      const reach = travel(topSpeed, handling.response * slowed, seconds) * stage.reach;
       const min = Math.max(low, from - reach);
       const max = Math.min(high, from + reach);
       return min + random() * (max - min);
@@ -372,12 +359,13 @@ export class Course {
     this.x = pick(this.x, handling.sideSpeed - trouble.push, -PATH_SIDE, PATH_SIDE);
     this.y = pick(this.y, handling.climbSpeed * slowed - trouble.lift, PATH_LOW, PATH_HIGH);
 
-    if (this.attacks > 0) return this.attack(at, clearance, before);
+    if (this.boss) return this.attack(this.boss, score, at, clearance, before);
 
     // Never the same kind twice in a row.
     const kinds = KINDS.filter(({ from }) => from <= score).length;
     let index = Math.floor(random() * (kinds - 1));
     if (index >= this.last && this.last >= 0) index += 1;
+    if (stage.bolts > 0 && this.last !== LIGHTNING && random() < stage.bolts) index = LIGHTNING;
     // A new kind comes first, so a higher score is answered at once.
     const isNew = this.known < kinds;
     if (isNew) index = this.known++;
@@ -385,7 +373,7 @@ export class Course {
     const kind = KINDS[index];
 
     // Faster equipment gets more room, so he always has the same time to steer.
-    this.nextAt = at + spacingAt(at) * handling.speed;
+    this.nextAt = at + pace.spacingAt(at) * handling.speed;
     this.lastAt = at;
     const { x, y } = this;
     const bars = kind.bars?.(x, y, clearance, random) ?? [];
@@ -393,57 +381,75 @@ export class Course {
     let { strikes, debut } = isNew ? kind : { ...kind, debut: undefined };
 
     // Later on, animals and archers wait among the rocks and trees too.
-    if (score >= joins.pairs && kind.bars && !isNew && random() < ramp(TUNING.pairs, score - joins.pairs)) {
+    if (score >= joins.pairs && kind.bars && !isNew && random() < Math.max(stage.pairs, ramp(TUNING.pairs, score - joins.pairs))) {
       const flocks = KINDS.filter(({ flyers: flock, from }) => flock && from <= score);
       const second = flocks[Math.floor(random() * flocks.length)];
       flyers = second.flyers?.(x, y, clearance, random) ?? [];
       strikes = Math.max(strikes, second.strikes);
+      if (stage.triples > 0 && random() < stage.triples) {
+        const rest = flocks.filter((flock) => flock !== second);
+        const third = rest[Math.floor(random() * rest.length)];
+        flyers = [...flyers, ...third.flyers?.(x, y, clearance, random) ?? []];
+        strikes = Math.max(strikes, third.strikes);
+      }
       if (!this.paired) debut = 'Double trouble!';
       this.paired = true;
     }
-    if (score >= this.nextEagle) {
-      this.nextEagle = score + eagle.every;
-      this.attacks = ATTACKS.length;
-      // Some empty sky, for the eagle to arrive in.
-      this.nextAt += spacingAt(at) * handling.speed * 1.5;
+    if (score >= this.bosses.next) {
+      this.boss = this.bosses.pick();
+      this.attacks = bosses.sets[this.boss];
+      // Some empty sky, for the boss to arrive in.
+      this.nextAt += pace.spacingAt(at) * handling.speed * 1.5;
+    }
+    let slide: Obstacle['slide'];
+    if (kind.slide && random() < stage.slides) {
+      const way = random() < 0.5 ? -1 : 1;
+      slide = { x: kind.slide.x * way, y: kind.slide.y * way };
     }
     return {
       at,
       path: { x, y },
       bars,
       flyers,
+      slide,
       strikes,
       debut,
       goblins: [...new Set(flyers.flatMap(({ from }) => from ?? []))],
-      pickups: pickupsBetween(before, { at, x, y }, random),
+      pickups: pickupsBetween(before, { at, x, y }, random, stage),
     };
   }
 
-  /** One attack of the eagle, built around the way through like any other obstacle. */
-  private attack(at: number, clearance: number, before: { at: number; x: number; y: number }): Obstacle {
-    const { x, y, random, handling } = this;
-    const turn = ATTACKS.length - this.attacks;
+  /** One attack of a boss, built around the way through like any other obstacle. */
+  private attack(boss: Boss, score: number, at: number, clearance: number, before: { at: number; x: number; y: number }): Obstacle {
+    const { x, y, random, handling, pace } = this;
+    const stage = pace.at(at);
+    const { eagles } = stage;
+    const turn = bosses.sets[boss] - this.attacks;
     this.attacks -= 1;
-    const gap = spacingAt(at) * handling.speed;
-    const swoops = ATTACKS[turn] === 'swoop';
-    // After a swoop it needs time to get in front of him again.
-    this.nextAt = at + gap * (swoops ? 2 : 1);
+    if (this.attacks === 0) this.endFight(score);
+    const { bars, flyers, from, gap, freezes } = attackOf(boss, { turn, x, y, before, clearance, random, eagles });
+    this.nextAt = at + pace.spacingAt(at) * handling.speed * gap;
     this.lastAt = at;
-    const from = { x: (random() * 2 - 1) * 5, y: bounds.high - 1 - random() * 2 };
-    const thrown = feathers(swoops ? 4 : 6, x, y, clearance, from, random);
     return {
       at,
       path: { x, y },
-      bars: [],
-      flyers: swoops ? [swoop(x, y, clearance, from, before), ...thrown] : thrown,
-      strikes: eagle.ahead,
-      eagle: { left: this.attacks },
-      debut: turn === 0 ? 'Giant eagle!' : undefined,
+      bars,
+      flyers,
+      strikes: bosses.ahead,
+      freezes,
+      boss: { kind: boss, left: this.attacks, from },
+      debut: turn > 0 ? undefined : boss === 'eagle' && eagles === 2 ? 'Two giant eagles!' : BOSS_NAMES[boss].comes,
       goblins: [],
-      // A firework to ram it with, just before the first swoop.
+      // A firework, to ram the eagle or to get through one attack.
       pickups: turn === 1
         ? [{ kind: 'firework', at: (before.at + at) / 2, x: (before.x + x) / 2, y: (before.y + y) / 2, to: { x, y } }]
-        : pickupsBetween(before, { at, x, y }, random),
+        : pickupsBetween(before, { at, x, y }, random, stage),
     };
+  }
+
+  private endFight(score: number): void {
+    this.attacks = 0;
+    this.boss = null;
+    this.bosses.rest(score, this.pace.at(this.nextAt).worth);
   }
 }

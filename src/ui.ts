@@ -1,6 +1,8 @@
 import { COFFEE_URL, GAME_TITLE, TUNING } from './config.ts';
+import { BOSS_NAMES } from './flight/bosses.ts';
 import type { Direction, Flight, Happening } from './flight/flight.ts';
 import { type Mission, type Missions, missionText } from './flight/missions.ts';
+import { CARRIED, TIMED, type Timed, isPower } from './flight/pickups.ts';
 import { type Conditions, type Sky, isWild } from './flight/weather.ts';
 import { Follow, leanInto, reachOf, type Steering, Swipe, Tilt } from './steering.ts';
 
@@ -10,13 +12,19 @@ const SKY_NAMES: Record<Sky, string> = {
 
 const GAINS: Record<Happening['kind'], string> = {
   coin: '', gush: 'Wind gush!', smash: 'Smash!', firework: 'Firework!', fire: '',
-  push: 'Push all!', clone: 'Clones!', rebirth: 'Rebirth ready', reborn: 'Reborn!', strike: '',
+  push: 'Push all!', clone: 'Clones!', rebirth: '+1 heart', hurt: 'Ouch!', strike: '',
   swap: 'A clone takes over!', close: 'Close call!', debut: '', weather: '',
-  won: '', place: '', home: '',
+  won: '', place: '', home: '', stage: '', pop: '', freeze: '',
+  slow: 'Slow motion!', magnet: 'Coin magnet!', golden: 'Double points!', tiny: 'Tiny chicken!', corn: 'Corn cannon!', sword: 'Sword!', shield: 'Shield!', slash: 'Slash!', guard: '', lantern: 'Lantern!',
 };
 
 /** What makes him stronger. */
-export const isPower = (kind: Happening['kind']) => kind === 'push' || kind === 'clone' || kind === 'rebirth' || kind === 'firework';
+export const isStrong = (kind: Happening['kind']) => isPower(kind) || kind === 'firework';
+
+/** What is shown while each power lasts. */
+const LASTING: Record<Timed, string> = {
+  slow: 'Slow', magnet: 'Magnet', golden: 'Double points', tiny: 'Tiny', corn: 'Corn', lantern: 'Lantern',
+};
 
 export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'steering' | 'shop' | 'missions' | 'ending' | 'flying' | 'paused' | 'ready' | 'crashed' | 'over';
 
@@ -47,6 +55,8 @@ export const ui = {
   sound: find<HTMLButtonElement>('#sound'),
   full: find<HTMLButtonElement>('#full'),
   resume: find<HTMLButtonElement>('#resume'),
+  menuFull: find<HTMLButtonElement>('#menu-full'),
+  carried: { sword: find<HTMLButtonElement>('#sword'), shield: find<HTMLButtonElement>('#shield') },
 
   setup(): void {
     document.title = GAME_TITLE;
@@ -116,6 +126,16 @@ export const ui = {
     restart(find('#hint'));
     restart(find('#goals'));
   },
+  get settingsOpen(): boolean {
+    return !find('#settings').hidden;
+  },
+  /** Shows the settings in the pause menu, or the menu itself. */
+  settings(open: boolean): void {
+    find('#menu').hidden = open;
+    find('#settings').hidden = !open;
+    write('#paused-title', open ? 'Settings' : 'Paused');
+    find(open ? '#settings-back' : '#resume').focus();
+  },
   /** After a pause they would only be in the way. */
   clearTakeOff(): void {
     write('#hint', '');
@@ -136,13 +156,28 @@ export const ui = {
     write('#earned', `+${coins.toLocaleString('en')} ${coins === 1 ? 'coin' : 'coins'}, ${purse.toLocaleString('en')} in all`);
   },
   /** The numbers at the top, and the firework button. */
-  score({ points, metres, fireworks, boost, clones, sides, rebirth, eagle }: Flight): void {
+  score({ points, metres, fireworks, boost, clones, sides, hearts, carries, shield, boss, frozen, worth, powers }: Flight): void {
+    for (const power of TIMED) write(`#${power}`, powers[power] > 0 ? `${LASTING[power]}, ${Math.ceil(powers[power])} s` : '');
+    this.app.toggleAttribute('data-slow', powers.slow > 0);
     write('#points', points.toLocaleString('en'));
-    write('#metres', `${metres.toLocaleString('en')} m`);
+    write('#metres', `${metres.toLocaleString('en')} m${worth > 1 ? ` · Points ×${worth}` : ''}`);
     write('#fireworks', String(fireworks));
     write('#clones', clones > 0 ? `${sides.length} ${sides.length === 1 ? 'clone' : 'clones'}, ${Math.ceil(clones)} s` : '');
-    write('#eagle', eagle === null ? '' : `Eagle: ${eagle} to go`);
-    write('#rebirth', rebirth ? 'Rebirth ready' : '');
+    write('#boss', boss ? `${boss.kind === 'eagle' && boss.count > 1 ? 'Eagles' : BOSS_NAMES[boss.kind].name}: ${boss.left} to go` : '');
+    this.app.toggleAttribute('data-frozen', frozen > 0);
+    const row = find('#hearts');
+    if (row.childElementCount !== hearts) {
+      row.replaceChildren(...Array.from({ length: hearts }, () => document.createElement('i')));
+      row.ariaLabel = `${hearts} ${hearts === 1 ? 'heart' : 'hearts'}`;
+      restart(row);
+    }
+    write('#guard', shield > 0 ? `Shield, ${Math.ceil(shield)} s` : '');
+    for (const kind of CARRIED) {
+      // Only there when he has one, so it isn't in the way.
+      const button = this.carried[kind];
+      button.hidden = carries[kind] === 0;
+      write(`#${kind}s`, carries[kind] > 1 ? String(carries[kind]) : '');
+    }
     find<HTMLButtonElement>('#fire').dataset.state = boost > 0 ? 'burning' : fireworks > 0 ? 'ready' : 'empty';
   },
   /** Briefly shows what he just got. */
@@ -150,8 +185,8 @@ export const ui = {
     const text = [points > 0 ? `+${points}` : '', GAINS[kind]].join(' ').trim();
     if (!text) return;
     // A power gets a banner of its own, that the next coin can't replace.
-    const place = isPower(kind) ? '#power' : '#gain';
-    if (isPower(kind)) find(place).dataset.kind = kind;
+    const place = isStrong(kind) ? '#power' : '#gain';
+    if (isStrong(kind)) find(place).dataset.kind = kind;
     write(place, text);
     restart(find(place));
   },

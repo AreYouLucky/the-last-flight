@@ -6,7 +6,7 @@ import { ball, cone, damp, piece, sheet, solid } from './shapes.ts';
 const BROWN = 0x8a5733;
 const DARK = 0x5f3a22;
 const GOLD = 0xf2b134;
-const { ahead: AHEAD } = TUNING.eagle;
+const { ahead: AHEAD } = TUNING.bosses;
 
 /** The giant eagle. It flies in front of him, and turns round to swoop. */
 export class Eagle {
@@ -18,8 +18,11 @@ export class Eagle {
   private swooping: Obstacle | null = null;
   private turn = Math.PI;
   private gone = 0;
+  /** Which eagle it is, if there are two: 0 or 1. */
+  private readonly number: number;
 
-  constructor() {
+  constructor(number = 0) {
+    this.number = number;
     const body = solid(
       piece(ball(0.9, 1), BROWN, { size: [0.85, 0.8, 1.7] }),
       piece(ball(0.62, 1), 0xfff6e6, { at: [0, 0.35, 1.35] }),
@@ -61,7 +64,7 @@ export class Eagle {
     const { position } = this.root;
     if (fighting && (!this.root.visible || this.gone > 0)) {
       // It comes from behind, over his head.
-      position.set(5, 22, 14);
+      position.set(this.number === 0 ? 5 : -5, 22, 14);
       this.turn = Math.PI;
       this.root.visible = true;
       this.gone = 0;
@@ -70,13 +73,15 @@ export class Eagle {
 
     let beat = 5;
     let facing = Math.PI;
+    /** Its own swoop. Eagles come first in the list. */
+    const mine = ({ flyers }: Obstacle) => (flyers[this.number]?.look === 'eagle' ? flyers[this.number] : undefined);
     const swoop = fighting && obstacles.find((obstacle) => {
       const ahead = obstacle.at - at;
-      return obstacle.flyers[0]?.look === 'eagle' && obstacle.pushed === undefined && !obstacle.passed && ahead <= AHEAD && ahead > -16;
+      return mine(obstacle) && obstacle.pushed === undefined && !obstacle.passed && ahead <= AHEAD && ahead > -16;
     });
     if (swoop) {
       const ahead = swoop.at - at;
-      const { x, y } = flyerAt(swoop.flyers[0], ahead);
+      const { x, y } = flyerAt(mine(swoop)!, ahead);
       if (this.swooping !== swoop) this.offset.set(position.x - x, position.y - y, position.z + ahead);
       const share = Math.max(0, ahead / AHEAD) ** 2;
       position.set(x + this.offset.x * share, y + this.offset.y * share, -ahead + this.offset.z * share);
@@ -84,10 +89,10 @@ export class Eagle {
       beat = 2;
     } else if (fighting) {
       if (position.z > 4 && this.swooping) position.set(position.x * 0.5, 24, 14);
-      const from = obstacles.find((obstacle) => obstacle.eagle && obstacle.at > at)?.flyers[0]?.from ?? { x: 0, y: 13 };
+      const from = obstacles.find((obstacle) => obstacle.boss && obstacle.at > at)?.boss?.from[this.number] ?? { x: 0, y: 13 };
       position.set(
         damp(position.x, from.x, 2, dt),
-        damp(position.y, from.y + Math.sin(time * 1.6) * 0.5, 2, dt),
+        damp(position.y, from.y + Math.sin(time * 1.6 + this.number * 2) * 0.5, 2, dt),
         damp(position.z, -AHEAD, 1.7, dt),
       );
     } else {
@@ -103,7 +108,7 @@ export class Eagle {
     this.turn = damp(this.turn, facing, 9, dt);
     this.root.rotation.set(facing === 0 ? 0.12 : 0, this.turn, Math.sin(time * 1.3) * 0.08);
     this.claws.rotation.x = facing === 0 ? -0.5 : 0.7;
-    const lift = Math.sin(time * beat);
+    const lift = Math.sin(time * beat + this.number * 1.7);
     this.wings.forEach((wing, i) => { wing.rotation.z = (i === 0 ? 1 : -1) * (lift * (facing === 0 ? 0.12 : 0.42) + 0.16); });
   }
 

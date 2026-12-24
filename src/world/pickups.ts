@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import type { Pickup, Power } from '../flight/pickups.ts';
+import { TUNING } from '../config.ts';
+import { flyerAt } from '../flight/course.ts';
+import type { Cob } from '../flight/flight.ts';
+import { type Pickup, POWERS, type Power } from '../flight/pickups.ts';
 import { PALETTE, ball, bendable, box, cone, join, piece, rod, sheet, solid } from './shapes.ts';
 
 const { brass, comb, patch, woodLight } = PALETTE;
@@ -19,6 +22,7 @@ const breeze = bendable(
 /** The colour of each power: of its glow, and of the flash when he gets it. */
 export const POWER_COLORS: Record<Power | 'firework', number> = {
   push: 0x2fd4ff, clone: 0xb27bff, rebirth: 0xff6a2b, firework: 0xffcb2e,
+  slow: 0x7f95ff, magnet: 0xff5f86, golden: 0xffe45c, tiny: 0x7be86a, corn: 0xd6f04a, sword: 0xd8f4ff, shield: 0x4fa8ff, lantern: 0xfff0c0,
 };
 
 /** A ring with rays, that turns around a power. */
@@ -46,7 +50,24 @@ function rocket(): THREE.BufferGeometry {
 const egg = (color: number, x = 0, size = 1) =>
   piece(ball(0.62, 2), color, { at: [x, 0, 0], size: [size, size * 1.28, size] });
 
-/** An egg for each power: one with a ring, a pair, and one with wings. */
+/** A cob of corn, standing up. Also what the cannon shoots. */
+export const cobShape = (): THREE.BufferGeometry => join(
+  piece(ball(0.42, 1), 0xffd52e, { size: [1, 2, 1] }),
+  ...[-0.4, -0.05, 0.3].map((y) => piece(rod(0.4, 0.4, 0.07, 8), 0xf0a81c, { at: [0, y, 0] })),
+  ...[-1, 1].map((side) => piece(cone(0.26, 1.1, 4), 0x4f9e3f, { at: [side * 0.32, -0.55, 0], turn: [0, 0, side * -0.45] })),
+);
+
+/** A sword, pointing up. Also what he swings. */
+export const swordShape = (): THREE.BufferGeometry => join(
+  piece(box(0.3, 1.5, 0.09), 0xe9f6ff, { at: [0, 0.45, 0] }),
+  piece(box(0.08, 1.4, 0.13), 0xa9c6dc, { at: [0, 0.42, 0] }),
+  piece(cone(0.21, 0.4, 4), 0xe9f6ff, { at: [0, 1.38, 0], turn: [0, Math.PI / 4, 0], size: [1, 1, 0.32] }),
+  piece(box(0.95, 0.18, 0.22), 0xffc83a, { at: [0, -0.36, 0] }),
+  piece(rod(0.1, 0.1, 0.5, 6), 0x7a3f22, { at: [0, -0.68, 0] }),
+  piece(ball(0.16, 1), 0xffc83a, { at: [0, -0.98, 0] }),
+);
+
+/** What each power looks like. The first three are eggs: one with a ring, a pair, and one with wings. */
 const EGGS: Record<Power, () => THREE.BufferGeometry> = {
   push: () => join(
     egg(0x1fa9c9),
@@ -59,6 +80,53 @@ const EGGS: Record<Power, () => THREE.BufferGeometry> = {
     ...[-1, 1].map((side) => piece(
       sheet([[side * 0.45, 0, 0.2], [side * 1.5, 0.6, 0.1], [side * 1.25, 0.15, 0], [side * 1.1, -0.1, 0], [side * 0.45, -0.25, 0]]), 0xffd23c,
     )),
+  ),
+  sword: swordShape,
+  shield: () => join(
+    ...([[1, 0xffc83a, 0], [0.84, 0x2f7fd6, 0.09]] as const).flatMap(([wide, color, z]) => [
+      piece(box(1.5 * wide, 0.95 * wide, 0.2), color, { at: [0, 0.3, z] }),
+      piece(rod(0.75 * wide, 0.02, 1.05 * wide, 4), color, { at: [0, 0.3 - 0.99 * wide, z], turn: [0, Math.PI / 4, 0], size: [1.41, 1, 0.19] }),
+    ]),
+    piece(box(0.2, 1.1, 0.12), CREAM, { at: [0, 0.05, 0.2] }),
+    piece(box(0.85, 0.2, 0.12), CREAM, { at: [0, 0.2, 0.2] }),
+  ),
+  // A stopwatch.
+  slow: () => join(
+    piece(rod(0.85, 0.85, 0.3, 18), 0x4a5fd6, { turn: [Math.PI / 2, 0, 0] }),
+    piece(rod(0.66, 0.66, 0.36, 18), CREAM, { turn: [Math.PI / 2, 0, 0] }),
+    piece(rod(0.13, 0.13, 0.3, 8), 0x4a5fd6, { at: [0, 0.98, 0] }),
+    piece(box(0.09, 0.5, 0.42), 0x2a2140, { at: [0, 0.2, 0] }),
+    piece(box(0.36, 0.09, 0.42), 0xd63d2e, { at: [0.15, 0, 0] }),
+  ),
+  magnet: () => join(
+    piece(new THREE.TorusGeometry(0.62, 0.24, 6, 14, Math.PI), 0xe0264f, { turn: [0, 0, Math.PI] }),
+    ...[-1, 1].flatMap((side) => [
+      piece(box(0.46, 0.5, 0.46), 0xe0264f, { at: [side * 0.62, 0.22, 0] }),
+      piece(box(0.47, 0.36, 0.47), CREAM, { at: [side * 0.62, 0.62, 0] }),
+    ]),
+  ),
+  // An egg with a crown.
+  golden: () => join(
+    egg(0xffc21f),
+    piece(rod(0.4, 0.34, 0.22, 10), 0xfff0a0, { at: [0, 0.82, 0] }),
+    ...[0, 1, 2, 3, 4].map((i) => piece(cone(0.12, 0.36, 4), 0xfff0a0, {
+      at: [Math.cos((i / 5) * Math.PI * 2) * 0.34, 1.05, Math.sin((i / 5) * Math.PI * 2) * 0.34],
+    })),
+  ),
+  // A small egg, squeezed by two arrows.
+  tiny: () => join(
+    egg(0x46b83a, 0, 0.55),
+    ...[-1, 1].map((side) => piece(cone(0.3, 0.55, 4), CREAM, { at: [side * 0.78, 0, 0], turn: [0, 0, side * Math.PI / 2] })),
+  ),
+  corn: cobShape,
+  lantern: () => join(
+    piece(rod(0.42, 0.42, 0.85, 8), 0xffdf7a),
+    piece(rod(0.55, 0.55, 0.16, 8), 0x5a3a24, { at: [0, -0.5, 0] }),
+    piece(cone(0.6, 0.45, 8), 0x5a3a24, { at: [0, 0.65, 0] }),
+    piece(new THREE.TorusGeometry(0.24, 0.05, 5, 12), 0x5a3a24, { at: [0, 1.02, 0] }),
+    ...[0, 1, 2, 3].map((i) => piece(box(0.07, 0.9, 0.07), 0x5a3a24, {
+      at: [Math.cos((i / 2 + 0.25) * Math.PI) * 0.46, 0, Math.sin((i / 2 + 0.25) * Math.PI) * 0.46],
+    })),
   ),
 };
 
@@ -98,6 +166,7 @@ export class Pickups {
   /** What makes a power stand out from a coin: a ring with rays, and a bubble. */
   private readonly halos: THREE.InstancedMesh;
   private readonly bubbles: THREE.InstancedMesh;
+  private readonly cobs: THREE.InstancedMesh;
 
   constructor() {
     const make = (shape: THREE.BufferGeometry, material: THREE.Material, count: number) => {
@@ -116,16 +185,32 @@ export class Pickups {
       ), shiny, 80),
       firework: make(rocket(), shiny, 16),
       gush: make(swirl(), breeze, 16),
-      push: make(EGGS.push(), candy, 8),
-      clone: make(EGGS.clone(), candy, 8),
-      rebirth: make(EGGS.rebirth(), candy, 8),
+      ...Object.fromEntries(POWERS.map((power) => [power, make(EGGS[power](), candy, 8)])) as Record<Power, THREE.InstancedMesh>,
     };
+    this.cobs = make(cobShape(), shiny, 16);
     const glow = (opacity: number) => bendable(new THREE.MeshBasicMaterial({ transparent: true, opacity, depthWrite: false }));
     this.halos = make(halo(), glow(0.95), 40);
     this.bubbles = make(new THREE.IcosahedronGeometry(1.5, 2), glow(0.24), 40);
   }
 
-  update(pickups: readonly Pickup[], at: number, time: number): void {
+  /** The cobs on their way from him to the animals. */
+  private shots(cobs: readonly Cob[], at: number): void {
+    this.cobs.count = 0;
+    for (const { age, x, y, target } of cobs.slice(0, this.cobs.instanceMatrix.count)) {
+      const share = age / TUNING.corn.flies;
+      const ahead = target ? target.obstacle.at - at : 60;
+      const to = target ? flyerAt(target.flyer, ahead) : { x, y };
+      dummy.position.set(x + (to.x - x) * share, y - 0.3 + (to.y - y + 0.3) * share, -1 - (ahead - 1) * share);
+      dummy.rotation.set(-Math.PI / 2, age * 25, 0);
+      dummy.scale.setScalar(0.75);
+      dummy.updateMatrix();
+      this.cobs.setMatrixAt(this.cobs.count++, dummy.matrix);
+    }
+    this.cobs.instanceMatrix.needsUpdate = true;
+  }
+
+  update(pickups: readonly Pickup[], at: number, time: number, cobs: readonly Cob[] = []): void {
+    this.shots(cobs, at);
     const meshes = [...Object.values(this.meshes), this.halos, this.bubbles];
     for (const mesh of meshes) mesh.count = 0;
 

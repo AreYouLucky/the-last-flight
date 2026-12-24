@@ -1,11 +1,22 @@
 import * as THREE from 'three';
 import { type Kit, TRIM_COLORS } from '../flight/equipment.ts';
-import { FIRST_LOOKS, type Looks, wareIn } from '../flight/looks.ts';
-import { PALETTE, ghost, paint, ball, box, cone, damp, piece, rod, smooth, solid } from './shapes.ts';
+import { FIRST_LOOKS, type Looks, type Pattern, wareIn } from '../flight/looks.ts';
+import { PALETTE, ghost, paint, ball, box, clamp, cone, damp, hash, piece, rod, smooth, solid } from './shapes.ts';
 import { rockets } from './pickups.ts';
 import { Wings, discard } from './wings.ts';
 
 const { feather, featherShade, comb, beak, dark, brass, wood, woodDark, woodLight } = PALETTE;
+
+/** Which colour of a pattern goes on one small face of his feathers, or null for the colour below it. */
+function patterned(pattern: Pattern, colors: readonly THREE.Color[], face: number, x: number, y: number, z: number, below: THREE.Color): THREE.Color | null {
+  switch (pattern) {
+    case 'spots': return Math.sin(x * 11 + 1) + Math.sin(y * 13) + Math.sin(z * 10 + 2) > 0.75 ? colors[0] : null;
+    case 'stripes': return Math.sin(z * 26 + Math.abs(x) * 7) > 0.35 ? colors[0] : null;
+    case 'fade': return below.clone().lerp(colors[0], clamp(0.35 - y * 2.4, 0, 1));
+    case 'stars': return hash(face, 7) > 0.86 ? colors[0] : null;
+    case 'bands': return colors[Math.floor(clamp((z + 0.6) / 1.25, 0, 0.999) * colors.length)];
+  }
+}
 
 /** The hero. He faces away from the camera (towards -z) when he isn't turned. */
 export class Chicken {
@@ -20,7 +31,7 @@ export class Chicken {
   /** A hat from the shop. */
   private readonly hat = new THREE.Group();
   /** The parts with feathers, and which of their corners are light and which are dark. */
-  private readonly plumage: { color: THREE.BufferAttribute; light: number[]; shade: number[] }[] = [];
+  private readonly plumage: { color: THREE.BufferAttribute; place: THREE.BufferAttribute; light: number[]; shade: number[] }[] = [];
   /** Shown while a firework burns. */
   readonly rockets = rockets();
   private readonly tail = new THREE.Group();
@@ -119,16 +130,25 @@ export class Chicken {
       if (!(color instanceof THREE.BufferAttribute)) return;
       const cornersLike = ({ r, g, b }: THREE.Color) => Array.from({ length: color.count }, (_, i) => i)
         .filter((i) => Math.abs(color.getX(i) - r) + Math.abs(color.getY(i) - g) + Math.abs(color.getZ(i) - b) < 0.001);
-      const found = { color, light: cornersLike(light), shade: cornersLike(shade) };
+      const place = (part as THREE.Mesh).geometry.getAttribute('position') as THREE.BufferAttribute;
+      const found = { color, place, light: cornersLike(light), shade: cornersLike(shade) };
       if (found.light.length + found.shade.length > 0) this.plumage.push(found);
     });
   }
 
-  private dye([light, shade]: readonly number[]): void {
+  private dye([light, shade, ...others]: readonly number[], pattern?: Pattern): void {
+    // Bands show every colour, the others only the ones on top.
+    const extra = (pattern === 'bands' ? [light, ...others] : others).map((color) => new THREE.Color(color));
     for (const part of this.plumage) {
       for (const [corners, value] of [[part.light, light], [part.shade, shade]] as const) {
-        const { r, g, b } = new THREE.Color(value);
-        for (const i of corners) part.color.setXYZ(i, r, g, b);
+        const plain = new THREE.Color(value);
+        for (const i of corners) {
+          // Three corners make a face, which has one colour.
+          const face = Math.floor(i / 3);
+          const middle = (get: 'getX' | 'getY' | 'getZ') => (part.place[get](face * 3) + part.place[get](face * 3 + 1) + part.place[get](face * 3 + 2)) / 3;
+          const { r, g, b } = (pattern && patterned(pattern, extra, face, middle('getX'), middle('getY'), middle('getZ'), plain)) ?? plain;
+          part.color.setXYZ(i, r, g, b);
+        }
       }
       part.color.needsUpdate = true;
     }
@@ -152,9 +172,10 @@ export class Chicken {
   /** Puts on the equipment he has picked, and what he bought in the shop. */
   wear(kit: Kit, looks: Looks = FIRST_LOOKS): void {
     this.wings.fit(kit);
-    this.dye(wareIn('feathers', looks.feathers).colors);
+    const { colors, pattern } = wareIn('feathers', looks.feathers);
+    this.dye(colors, pattern);
     this.wearHat(looks.hat);
-    this.wearHeadgear(kit.head, looks.hat !== 'none');
+    this.wearHeadgear(kit.head, !['none', 'halo'].includes(looks.hat));
     this.wearTail(kit.tail, TRIM_COLORS[kit.trim]);
   }
 
@@ -189,6 +210,66 @@ export class Chicken {
         piece(rod(0.23, 0.2, 0.4, 14), dark, { at: [0, 0.4, 0] }),
         piece(rod(0.208, 0.205, 0.08, 14), comb, { at: [0, 0.26, 0] }),
       ));
+    } else if (hat === 'chef') {
+      this.hat.add(solid(
+        piece(rod(0.23, 0.22, 0.2, 12), 0xffffff, { at: [0, 0.27, 0] }),
+        ...around(6, 0.15).map(([x, z]) => piece(ball(0.15, 1), 0xf4f6fa, { at: [x, 0.44, z] })),
+        piece(ball(0.17, 1), 0xffffff, { at: [0, 0.52, 0] }),
+      ));
+    } else if (hat === 'cowboy') {
+      this.hat.add(solid(
+        piece(rod(0.42, 0.42, 0.035, 14), 0x9a6234, { at: [0, 0.19, 0], size: [0.85, 1, 1.15] }),
+        ...[-1, 1].map((side) => piece(box(0.05, 0.14, 0.62), 0x9a6234, { at: [side * 0.36, 0.25, 0], turn: [0, 0, side * -0.35] })),
+        piece(rod(0.17, 0.235, 0.28, 10), 0xb0733f, { at: [0, 0.33, 0], size: [0.9, 1, 1.1] }),
+        piece(rod(0.232, 0.24, 0.05, 10), 0x4a2c18, { at: [0, 0.23, 0], size: [0.92, 1, 1.12] }),
+        piece(ball(0.045, 0), brass, { at: [0, 0.24, -0.26] }),
+      ));
+    } else if (hat === 'santa') {
+      this.hat.add(solid(
+        piece(new THREE.TorusGeometry(0.22, 0.065, 6, 14), 0xffffff, { at: [0, 0.18, 0.01], turn: [Math.PI / 2, 0, 0] }),
+        piece(cone(0.225, 0.34, 10), 0xd8262c, { at: [0, 0.34, 0.03], turn: [0.2, 0, 0] }),
+        piece(cone(0.12, 0.3, 8), 0xb81c22, { at: [0.07, 0.45, 0.17], turn: [1.35, 0, -0.35] }),
+        piece(ball(0.08, 1), 0xffffff, { at: [0.12, 0.45, 0.33] }),
+      ));
+    } else if (hat === 'pirate') {
+      this.hat.add(solid(
+        piece(ball(0.25, 1), 0x2b2836, { at: [0, 0.2, 0.02], size: [1, 0.85, 1] }),
+        // The brim, turned up at the front and the back.
+        ...[-1, 1].map((side) => piece(rod(0.4, 0.33, 0.26, 3), 0x363246, { at: [0, 0.3, side * 0.17 + 0.02], turn: [side * 0.25, Math.PI, 0], size: [1.15, 1, 0.14] })),
+        piece(ball(0.07, 1), 0xffffff, { at: [0, 0.35, 0.265] }),
+        piece(ball(0.07, 1), 0xffffff, { at: [0, 0.35, -0.225] }),
+        ...[-1, 1].flatMap((side) => [-0.225, 0.265].map((z) => piece(box(0.2, 0.025, 0.025), 0xffffff, { at: [0, 0.28, z], turn: [0, 0, side * 0.5] }))),
+      ));
+    } else if (hat === 'wizard') {
+      this.hat.add(solid(
+        piece(rod(0.42, 0.44, 0.03, 14), 0x4a35a8, { at: [0, 0.19, 0], turn: [0.08, 0, 0] }),
+        piece(cone(0.235, 0.5, 10), 0x5a42c4, { at: [0, 0.42, 0.01], turn: [0.1, 0, 0] }),
+        piece(cone(0.1, 0.32, 8), 0x5a42c4, { at: [0, 0.69, 0.11], turn: [0.75, 0, 0] }),
+        piece(rod(0.225, 0.238, 0.06, 12), 0xffcf3a, { at: [0, 0.24, 0] }),
+        ...around(5, 0.18).map(([x, z], i) => piece(ball(0.035, 0), 0xffe98a, { at: [x * (1 - (i % 2) * 0.35), 0.35 + (i % 2) * 0.12, z * (1 - (i % 2) * 0.35) + 0.02] })),
+      ));
+    } else if (hat === 'alien') {
+      this.hat.add(solid(
+        piece(new THREE.TorusGeometry(0.235, 0.03, 5, 16), 0xaebccd, { at: [0, 0.14, 0], turn: [Math.PI / 2, 0, 0] }),
+        ...[-1, 1].flatMap((side) => [
+          piece(rod(0.02, 0.026, 0.42, 5), 0x7ddc5a, { at: [side * 0.18, 0.36, 0], turn: [0, 0, side * -0.32] }),
+          piece(ball(0.085, 1), 0xb6ff5a, { at: [side * 0.255, 0.59, 0] }),
+        ]),
+      ));
+    } else if (hat === 'dragon') {
+      this.hat.add(solid(
+        piece(ball(0.27, 1), 0xc0281f, { at: [0, 0.12, 0.03], size: [1, 0.95, 1] }),
+        ...[-1, 1].flatMap((side) => [
+          piece(cone(0.075, 0.36, 6), 0xf2b648, { at: [side * 0.17, 0.42, 0.06], turn: [0.35, 0, side * -0.4] }),
+          piece(cone(0.05, 0.24, 5), 0xf2b648, { at: [side * 0.26, 0.26, 0.12], turn: [0.6, 0, side * -1] }),
+        ]),
+        ...[0, 1, 2].map((i) => piece(cone(0.06, 0.18, 4), 0xff7a2f, { at: [0, 0.42 - i * 0.09, 0.02 + i * 0.12], turn: [0.4 + i * 0.4, 0, 0] })),
+      ));
+    } else if (hat === 'halo') {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.04, 8, 24), new THREE.MeshBasicMaterial({ color: 0xffeb8a }));
+      ring.position.y = 0.52;
+      ring.rotation.x = Math.PI / 2 - 0.12;
+      this.hat.add(ring);
     } else if (hat === 'crown') {
       this.hat.add(solid(
         piece(rod(0.245, 0.225, 0.13, 10), 0xffcf3a, { at: [0, 0.26, 0] }),

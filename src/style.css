@@ -186,7 +186,7 @@ button:focus-visible {
   display: none !important;
 }
 
-/* Sound on or off, on every screen but the leaderboard, whose list needs the room. */
+/* Sound on or off. Not on the leaderboard, whose list needs the room, and not in flight, where it is in the pause menu. */
 #sound {
   position: absolute;
   z-index: 2;
@@ -213,7 +213,8 @@ button:focus-visible {
 
 #sound[aria-pressed='false'] .on,
 #sound[aria-pressed='true'] .off,
-[data-screen='board'] #sound {
+[data-screen='board'] #sound,
+:is([data-screen='flying'], [data-screen='ready'], [data-screen='crashed'], [data-screen='paused']) :is(#sound, #full) {
   display: none;
 }
 
@@ -245,17 +246,10 @@ button:focus-visible {
   display: none;
 }
 
-/* On a narrow phone the points need this room in flight. It is there again on pause. */
 @media (max-width: 600px) {
   /* Below the corner buttons. */
   #title #name {
     margin-top: max(5vh, 54px);
-  }
-
-  [data-screen='flying'] #full,
-  [data-screen='ready'] #full,
-  [data-screen='crashed'] #full {
-    display: none;
   }
 }
 
@@ -371,6 +365,12 @@ button:focus-visible {
 #power[data-kind='clone'] { --power: #7d4fc4; }
 #power[data-kind='rebirth'] { --power: #c23a14; }
 #power[data-kind='firework'] { --power: #a86200; }
+#power[data-kind='slow'] { --power: #3f52c4; }
+#power[data-kind='magnet'] { --power: #c0224c; }
+#power[data-kind='golden'] { --power: #946000; }
+#power[data-kind='tiny'] { --power: #2c7d22; }
+#power[data-kind='corn'] { --power: #5f7a10; }
+#power[data-kind='lantern'] { --power: #7a5230; }
 
 #power:empty {
   display: none;
@@ -421,7 +421,7 @@ button:focus-visible {
 @media (max-width: 600px), (max-height: 520px) {
   #finished {
     position: absolute;
-    bottom: calc(var(--bottom) + 200px);
+    bottom: calc(var(--bottom) + 238px);
     left: var(--edge);
     max-width: min(44vw, 170px);
     margin: 0;
@@ -652,6 +652,75 @@ button:focus-visible {
   touch-action: none;
 }
 
+/* The sword and the shield, above the firework, for the same thumb. */
+#carried {
+  position: absolute;
+  bottom: calc(var(--bottom) + 156px);
+  left: calc(var(--edge) - 2px);
+  display: none;
+  gap: 10px;
+}
+
+[data-screen='flying'] #carried {
+  display: flex;
+}
+
+#carried button {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  padding: 0;
+  border: 3px solid var(--cream);
+  border-radius: 50%;
+  background: #6fb7d8;
+  touch-action: none;
+  animation: heartbeat 0.5s ease-out;
+}
+
+#carried #shield {
+  background: #ffe3a0;
+}
+
+#carried button:active {
+  background: var(--cream);
+}
+
+#carried svg {
+  display: block;
+  width: 42px;
+  margin: auto;
+}
+
+#carried span,
+#carried kbd {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  border-radius: 13px;
+  background: var(--bark);
+  color: var(--cream);
+  font: 700 17px/1 'Alegreya Sans', sans-serif;
+}
+
+#carried span {
+  top: -8px;
+  right: -8px;
+}
+
+#carried kbd {
+  bottom: -9px;
+  left: 17px;
+}
+
+#carried span:empty,
+[data-touch] #carried kbd {
+  display: none;
+}
+
+#status #guard { background: #2568b5; }
+
 /* Makes the way the phone is held now level flight. Under the other thumb, and only for tilting. */
 #level {
   position: absolute;
@@ -788,8 +857,67 @@ button:focus-visible {
   background: #7d4fc4;
 }
 
-#status #rebirth {
-  background: #c23a14;
+#hearts {
+  position: absolute;
+  top: calc(var(--top) + 6px);
+  left: var(--edge);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  transform-origin: left;
+  filter: drop-shadow(0 2px 0 var(--bark));
+  animation: heartbeat 0.5s ease-out;
+}
+
+@keyframes heartbeat {
+  30% {
+    transform: scale(1.35);
+  }
+}
+
+/* On a phone the points need the room next to them. */
+@media (max-width: 600px) and (orientation: portrait) {
+  #hearts {
+    width: 90px;
+  }
+}
+
+#hearts i {
+  width: 27px;
+  height: 25px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 20.5 2.9 11.6A5.6 5.6 0 0 1 10.8 3.7L12 4.9 13.2 3.7A5.6 5.6 0 0 1 21.1 11.6Z' fill='%23ff4a4a' stroke='%23fff4dc' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+#status #slow { background: #3f52c4; }
+#status #magnet { background: #c0224c; }
+#status #golden { background: #946000; }
+#status #tiny { background: #2c7d22; }
+#status #corn { background: #5f7a10; }
+#status #lantern { background: #7a5230; }
+
+/* Turned to stone: the colour leaves the picture for a moment. */
+#view {
+  transition: filter 0.45s;
+}
+
+#app[data-screen='flying'][data-frozen] #view {
+  filter: grayscale(0.9) contrast(1.1);
+  transition: none;
+}
+
+/* Slow motion: a cool edge around the picture. */
+#app::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 110px 20px rgb(90 120 255 / 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s;
+}
+
+#app[data-screen='flying'][data-slow]::after {
+  opacity: 1;
 }
 
 /* Panels: the workshop and the leaderboard. */
@@ -836,6 +964,19 @@ button:focus-visible {
   gap: 4px;
 }
 
+/* About three rows at a time, so he stays in view. */
+#wares {
+  max-height: 218px;
+  /* Room for the ring around the one in focus. */
+  margin: -3px;
+  padding: 3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #8a6f55 transparent;
+}
+
 #wares > .choices {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -855,7 +996,11 @@ button:focus-visible {
   right: 12px;
   bottom: 12px;
   display: flex;
-  gap: 4px;
+}
+
+/* They overlap, so four of them leave room for the price. */
+.dots b + b {
+  margin-left: -5px;
 }
 
 .dots b {
@@ -1049,6 +1194,35 @@ button:focus-visible {
   touch-action: pan-y;
 }
 
+/* The pause menu: one button below the other. */
+#paused .panel {
+  max-width: 380px;
+}
+
+#menu,
+#settings {
+  display: grid;
+  gap: 10px;
+}
+
+#menu > button:not(.primary),
+#settings > button {
+  background: rgb(255 244 220 / 0.14);
+}
+
+#menu > button:not(.primary):hover,
+#settings > button:hover {
+  background: rgb(255 244 220 / 0.24);
+}
+
+#menu .goals {
+  margin-bottom: 4px;
+}
+
+.slider + .slider {
+  margin-top: -6px;
+}
+
 #music h2,
 #steering h2,
 #missions h2,
@@ -1068,19 +1242,19 @@ button:focus-visible {
   text-align: center;
 }
 
-.sensitivity {
+.slider {
   display: grid;
-  grid-template-columns: auto 1fr 5em;
+  grid-template-columns: 5.2em 1fr 4em;
   align-items: center;
   gap: 12px;
   font-weight: 700;
 }
 
-.sensitivity b {
+.slider b {
   text-align: right;
 }
 
-.sensitivity input {
+.slider input {
   width: 100%;
   min-width: 0;
   height: 40px;
@@ -1357,8 +1531,40 @@ button:disabled {
     line-height: 1.2;
   }
 
-  #paused .sensitivity input {
+  .slider input {
     height: 32px;
+  }
+
+  /* His missions beside the buttons. */
+  #paused .panel {
+    max-width: 640px;
+  }
+
+  #menu {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+    row-gap: 7px;
+  }
+
+  #menu .goals {
+    grid-row: span 5;
+    align-content: center;
+    margin: 0;
+  }
+
+  #menu > button {
+    min-height: 44px;
+    padding-block: 4px;
+  }
+
+  #settings {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+    row-gap: 6px;
+  }
+
+  #settings > :is(.steerings, .steering-note, button) {
+    grid-column: 1 / -1;
   }
 
   /* At the side, between the buttons, so they don't hide him. */

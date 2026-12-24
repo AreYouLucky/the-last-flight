@@ -3,13 +3,15 @@ import './style.css';
 import { BoardScreen } from './board-screen.ts';
 import { STANDING_HEIGHT, TUNING } from './config.ts';
 import { FIRST_KIT, type Kit } from './flight/equipment.ts';
+import { BOSS_NAMES } from './flight/bosses.ts';
 import { Flight, type Happening } from './flight/flight.ts';
+import { CARRIED, isPower } from './flight/pickups.ts';
 import { type Looks, Wardrobe, wareIn } from './flight/looks.ts';
 import { Missions } from './flight/missions.ts';
 import { MusicScreen } from './music-screen.ts';
 import {
-  beenHome, knowsSteering, loadBest, loadKit, loadMissions, loadSensitivity, loadSteering, loadTrack, loadWardrobe, markHome, markSteering,
-  markStorySeen, saveBest, saveKit, saveMissions, saveSensitivity, saveSound, saveSteering, saveTrack, saveWardrobe, soundOn, storySeen,
+  beenHome, knowsSteering, loadBest, loadKit, loadMissions, loadSensitivity, loadSteering, loadTrack, loadVolumes, loadWardrobe, markHome, markSteering,
+  markStorySeen, saveBest, saveKit, saveMissions, saveSensitivity, saveSound, saveSteering, saveTrack, saveVolumes, saveWardrobe, soundOn, storySeen,
 } from './saves.ts';
 import { ShopScreen } from './shop-screen.ts';
 import { Sound } from './sound/sound.ts';
@@ -18,7 +20,7 @@ import { SteeringScreen } from './steering-screen.ts';
 import { hintFor, type Steering } from './steering.ts';
 import { Story, standAtCliff, titleCamera } from './story.ts';
 import { Controls, type Screen, ui } from './ui.ts';
-import { BANG, FEATHERS, GLITTER, LEAVES, PLUMES, RUBBLE, SPARKS, SPLASH, SPLINTERS, TIMBER, stars } from './world/particles.ts';
+import { BANG, FEATHERS, GLITTER, LEAVES, PLUMES, POPCORN, RUBBLE, SPARKS, SPLASH, SPLINTERS, TIMBER, stars } from './world/particles.ts';
 import { POWER_COLORS } from './world/pickups.ts';
 import { WorkshopScreen } from './workshop-screen.ts';
 import { damp } from './world/shapes.ts';
@@ -30,14 +32,20 @@ const LONGEST_FRAME = 0.1;
 const CRASH_SECONDS = 1.1;
 /** Seconds to get ready after a pause. */
 const COUNTDOWN = 3;
-const CRIES = { bird: 'caw', bat: 'squeak', blaze: 'blaze', piranha: 'splash', arrow: 'twang', feather: 'volley', eagle: 'screech' } as const;
+const CRIES = { bird: 'caw', bat: 'squeak', blaze: 'blaze', piranha: 'splash', arrow: 'twang', feather: 'volley', eagle: 'screech', fireball: 'breath', snake: 'hiss', laser: 'zap', yetimite: 'growl', spark: 'strike', whale: 'whale', net: 'cast' } as const;
+/** How strongly the drums join the music in each stage. */
+const DRIVE = [0, 0.6, 0.75, 0.85, 1];
+/** What each boss sounds like when it comes, and when it is beaten. */
+const BOSS_CRIES = { eagle: 'screech', dragon: 'roar', medusa: 'hiss', aliens: 'saucer', yeti: 'growl', zeus: 'thunder', poseidon: 'surge', nomads: 'horn' } as const;
+const BOSS_ENDS = { eagle: 'screech', dragon: 'avalanche', medusa: 'pit', aliens: 'saucer', yeti: 'splash', zeus: 'strike', poseidon: 'whale', nomads: 'splash' } as const;
 /** Presses are ignored this long after the score appears, so steering taps don't skip it. */
 const RESTART_DELAY = 0.25;
 
 ui.setup();
 const stage = new Stage(ui.canvas);
 const { chicken } = stage;
-const sound = new Sound(soundOn(), trackCalled(loadTrack()));
+const volumes = loadVolumes();
+const sound = new Sound(soundOn(), trackCalled(loadTrack()), volumes);
 const from = new THREE.Vector3();
 const target = new THREE.Vector3();
 const spot = new THREE.Vector3();
@@ -76,7 +84,8 @@ function show(next: Screen): void {
 function dress(looks: Looks = wardrobe.looks): void {
   chicken.wear(kit, looks);
   const { colors } = wareIn('trail', looks.trail);
-  bang = BANG.map((burst, i) => ({ ...burst, color: colors[i] ?? burst.color }));
+  const shades = [...colors, ...BANG.slice(colors.length).map(({ color }) => color)];
+  bang = shades.map((color) => ({ ...BANG[0], color, count: Math.round((BANG[0].count * BANG.length) / shades.length) }));
   trail = bang.slice(0, colors.length).map((burst) => ({ ...burst, count: 1, speed: 2.5, size: 0.17, life: 0.5, gravity: 1 }));
 }
 
@@ -143,8 +152,8 @@ function showWorkshop(): void {
 
 function showShop(): void {
   enterWorkshop();
-  shop.open();
   show('shop');
+  shop.open();
 }
 
 function showMissions(): void {
@@ -203,7 +212,7 @@ function pause(): void {
   ui.missions(missions);
   ui.clearTakeOff();
   show('paused');
-  ui.resume.focus();
+  ui.settings(false);
 }
 
 /** Three, two, one, so he doesn't fly on before your fingers are back. */
@@ -244,6 +253,9 @@ function crash(): void {
   stage.particles.burst(chicken.root.position, SPLINTERS);
   chicken.rockets.visible = false;
   stage.showClones(0, 0);
+  stage.power();
+  stage.shield(0, 1);
+  flight.cobs.length = 0;
   sound.play('crash');
   settle();
   show('crashed');
@@ -254,13 +266,16 @@ function hear({ kind, obstacle }: Happening): void {
   if (kind === 'coin') sound.coin();
   else if (kind === 'debut') {
     sound.play(obstacle?.goblins.length ? 'cackle' : 'alarm');
-    if (obstacle?.eagle) for (const name of ['screech', 'panic'] as const) sound.play(name);
+    if (obstacle?.boss) for (const name of ['impact', BOSS_CRIES[obstacle.boss.kind], 'panic'] as const) sound.play(name);
   }
   else if (kind === 'weather') sound.play('gale');
+  else if (kind === 'stage') for (const name of ['alarm', 'thunder'] as const) sound.play(name);
   else if (kind !== 'strike') sound.play(kind);
   // Something noisy is coming up.
   else {
     if (obstacle?.bars[0]?.look === 'bolt') sound.play('strike');
+    if (obstacle?.bars[0]?.look === 'ray') sound.play('zap');
+    if (obstacle?.bars[0]?.look === 'geyser') sound.play('surge');
     if (obstacle?.flyers[0]) sound.play(CRIES[obstacle.flyers[0].look]);
   }
 }
@@ -273,22 +288,33 @@ function celebrate(news: Happening): void {
   hear(news);
   if (news.kind === 'coin') particles.burst(spot, SPARKS);
   const { kind } = news;
-  if (kind === 'push' || kind === 'clone' || kind === 'rebirth' || kind === 'firework') {
+  if (kind === 'pop') particles.burst(spot, POPCORN);
+  if (isPower(kind) || kind === 'firework') {
     stage.empower(POWER_COLORS[kind]);
     particles.burst(spot, stars(POWER_COLORS[kind]));
     particles.burst(spot, GLITTER);
   }
   if (news.kind === 'fire') for (const burst of bang) particles.burst(spot, burst);
   if (kind === 'push') stage.startWave();
+  if (kind === 'slash') {
+    stage.slash();
+    stage.empower(POWER_COLORS.sword);
+  }
+  if (kind === 'guard') stage.empower(POWER_COLORS.shield);
   if (news.kind === 'strike' && news.obstacle?.bars[0]?.look === 'bolt') stage.weather.flashNow(0.7);
   if (news.kind === 'strike') {
     for (const { look, x } of news.obstacle?.flyers ?? []) if (look === 'piranha') particles.burst(spot.set(x, 0.3, -news.ahead), SPLASH);
   }
   if (news.kind === 'debut') ui.alert(news.note ?? '');
+  if (kind === 'stage') {
+    ui.alert(news.note ?? '');
+    stage.weather.flashNow(0.7);
+  }
   if (news.kind === 'weather') ui.weather(flight.conditions.sky);
   if (kind === 'place') ui.alert(news.note ?? '', true);
   if (kind === 'won' || kind === 'home') {
-    ui.alert(kind === 'won' ? 'You beat the eagle!' : 'He flies with the birds!', true);
+    ui.alert(kind === 'won' && flight.beaten ? BOSS_NAMES[flight.beaten].beaten : 'He flies with the birds!', true);
+    if (kind === 'won' && flight.beaten) sound.play(BOSS_ENDS[flight.beaten]);
     spot.z -= 8;
     for (const burst of bang) particles.burst(spot, burst);
     stage.empower(0xffd447);
@@ -299,13 +325,13 @@ function celebrate(news: Happening): void {
     particles.burst(spot, SPLINTERS);
     particles.burst(spot, BANG[3]);
   }
-  if (news.kind === 'reborn') {
-    // He bursts into flames and feathers, and flies on.
+  if (news.kind === 'hurt') {
+    // He loses a heart and some feathers, and flies on.
     particles.burst(spot, FEATHERS);
     particles.burst(spot, BANG[0]);
     particles.burst(spot, BANG[1]);
   }
-  if ((news.kind === 'smash' || news.kind === 'reborn') && news.obstacle) {
+  if ((news.kind === 'smash' || news.kind === 'hurt') && news.obstacle) {
     const { bars, flyers } = news.obstacle;
     const animals = flyers.length > 0 && flyers[0].look !== 'blaze';
     const shards = animals ? PLUMES : bars[0]?.look === 'rock' ? RUBBLE : bars[0]?.look === 'bolt' ? BANG[3] : TIMBER;
@@ -373,7 +399,7 @@ function chatter(dt: number): void {
   cluckDue -= dt;
   if (cluckDue > 0) return;
   cluckDue = 4 + Math.random() * 6;
-  if (screen !== 'flying' || flight.eagle === null) sound.play('cluck');
+  if (screen !== 'flying' || !flight.boss) sound.play('cluck');
 }
 
 function fly(dt: number): void {
@@ -425,8 +451,8 @@ function fly(dt: number): void {
     pose.fold = 0.35;
     pose.strength = 0.12;
   }
-  // The sparks last for as long as nothing can hurt him.
-  if (flight.safe > 0) {
+  // The sparks last for as long as nothing can hurt him. His shield shows it by itself.
+  if (flight.safe > 0 && flight.shield === 0) {
     particlesDue += dt * (boosting ? 60 : 30);
     for (; particlesDue >= 1; particlesDue -= 1) {
       stage.particles.burst(spot.set(flight.x + (Math.random() - 0.5) * 0.9, flight.y - 0.15, 1), trail[Math.floor(Math.random() * trail.length)], 12);
@@ -436,6 +462,9 @@ function fly(dt: number): void {
   // They slide out from him, and back in at the end.
   const { seconds, aside } = TUNING.clone;
   stage.showClones(Math.min(1, flight.clones * 3, (seconds - flight.clones) * 3 + 0.05) * Number(flight.clones > 0), aside, flight.sides);
+
+  stage.power(flight.powers, flight.size);
+  stage.shield(flight.shield, TUNING.shield.seconds);
 
   aim(dt);
   stage.chase(from, target, TUNING.camera.follow, dt);
@@ -538,14 +567,15 @@ function tick(dt: number): void {
   if (inFlight) {
     // After the ending the picture has to go back to where he is.
     stage.at = Math.max(0, flight.at);
-    stage.show(flight.obstacles, flight.pickups, flight.eagle !== null, dt);
+    stage.show(flight.obstacles, flight.pickups, flight.boss, dt, flight.cobs);
   }
   if (screen !== 'flying') stage.widen(0, dt);
   stage.render(dt, wind);
 
   const ended = screen === 'crashed' || screen === 'over';
   const mood = ended ? 'sad' : screen === 'flying' || screen === 'ready' || screen === 'ending' ? 'flight' : screen === 'music' ? 'listen' : 'quiet';
-  sound.update(mood, wind, stage.conditions);
+  const flying = screen === 'flying';
+  sound.update(mood, wind, stage.conditions, flying ? DRIVE[flight.stage] : 0, (flying || screen === 'crashed') && flight.boss !== null);
 }
 
 function resize(): void {
@@ -559,7 +589,7 @@ ui.endingSeen(beenHome());
 const onClick = (buttons: string, action: () => void) => {
   for (const button of document.querySelectorAll(buttons)) button.addEventListener('click', action);
 };
-onClick('button:not(#fire, #sound, #tracks button)', () => sound.play('click'));
+onClick('button:not(#fire, #sword, #shield, #sound, #tracks button)', () => sound.play('click'));
 onClick('.fly', confirm);
 
 function switchSound(): void {
@@ -567,8 +597,36 @@ function switchSound(): void {
   saveSound(sound.enabled);
   showSound();
 }
-const showSound = () => ui.sound.setAttribute('aria-pressed', String(sound.enabled));
+/** The sliders in the pause menu. */
+const sliders = document.querySelectorAll<HTMLInputElement>('[data-volume]');
+function showSound(): void {
+  ui.sound.setAttribute('aria-pressed', String(sound.enabled));
+  for (const slider of sliders) {
+    const name = slider.dataset.volume as keyof typeof volumes;
+    // Without sound the main volume is 0. The others keep their place.
+    slider.value = String(name === 'all' && !sound.enabled ? 0 : volumes[name]);
+    const text = slider.value === '0' ? 'Off' : `${slider.value}0%`;
+    slider.ariaValueText = text;
+    slider.parentElement!.querySelector('b')!.textContent = text;
+  }
+}
 showSound();
+for (const slider of sliders) {
+  slider.addEventListener('input', () => {
+    const name = slider.dataset.volume as keyof typeof volumes;
+    const value = Number(slider.value);
+    if (name === 'all' && (value > 0) !== sound.enabled) {
+      sound.enabled = value > 0;
+      saveSound(sound.enabled);
+    }
+    if (name !== 'all' || value > 0) volumes[name] = value;
+    sound.setVolumes(volumes);
+    saveVolumes(volumes);
+    showSound();
+  });
+  // Let go of it, and you hear how loud that is.
+  slider.addEventListener('change', () => sound.coin());
+}
 ui.sound.addEventListener('click', (event) => {
   switchSound();
   // After a tap, Space should fire a firework again, not press this button.
@@ -577,6 +635,7 @@ ui.sound.addEventListener('click', (event) => {
 
 // Some browsers can't do this, such as Safari on iPhones. There the button stays hidden.
 ui.full.hidden = !document.fullscreenEnabled;
+ui.menuFull.hidden = !document.fullscreenEnabled;
 /** True while our own button is closing full screen. */
 let closingFull = false;
 
@@ -600,18 +659,23 @@ ui.full.addEventListener('click', (event) => {
 document.addEventListener('fullscreenchange', () => {
   const full = document.fullscreenElement !== null;
   ui.full.setAttribute('aria-pressed', String(full));
+  ui.menuFull.textContent = full ? 'Leave full screen' : 'Full screen';
   // Escape, or the back button on a phone, closes full screen without telling the game.
   if (!full && !closingFull) pause();
   closingFull = false;
 });
 
 window.addEventListener('keydown', (event) => {
-  const typing = event.target instanceof HTMLInputElement;
+  const typing = event.target instanceof HTMLInputElement && event.target.type !== 'range';
   if ((event.code === 'KeyP' || event.code === 'Escape') && !event.repeat && !typing) {
-    if (screen === 'paused') getReady();
-    else pause();
+    if (screen !== 'paused') pause();
+    // Escape goes back one step at a time.
+    else if (event.code === 'Escape' && ui.settingsOpen) ui.settings(false);
+    else getReady();
   }
   if (event.repeat || typing || event.ctrlKey || event.metaKey) return;
+  if (screen === 'flying' && event.code === 'KeyQ') flight.use('sword');
+  if (screen === 'flying' && event.code === 'KeyE') flight.use('shield');
   if (event.code === 'KeyM') switchSound();
   if (event.code === 'KeyF') void switchFull();
 });
@@ -626,6 +690,16 @@ ui.fire.addEventListener('pointerdown', (event) => {
 ui.fire.addEventListener('click', (event) => {
   if (event.detail === 0) flight.fire();
 });
+for (const kind of CARRIED) {
+  const button = ui.carried[kind];
+  button.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    flight.use(kind);
+  });
+  button.addEventListener('click', (event) => {
+    if (event.detail === 0) flight.use(kind);
+  });
+}
 // Pressed down, not clicked: the phone moves while the thumb lifts.
 ui.level.addEventListener('pointerdown', () => controls.level());
 ui.level.addEventListener('click', (event) => {
@@ -639,6 +713,9 @@ onClick('.to-missions', showMissions);
 onClick('#to-ending', startEnding);
 onClick('#pause', pause);
 onClick('#resume', getReady);
+onClick('#to-settings', () => ui.settings(true));
+onClick('#settings-back', () => ui.settings(false));
+onClick('#menu-full', () => void switchFull());
 onClick('#stop', stopHere);
 // Someone called, or another tab is open.
 document.addEventListener('visibilitychange', () => {

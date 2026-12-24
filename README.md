@@ -19,7 +19,7 @@ Then open http://localhost:5180. To play on a phone on the same Wi-Fi, use
 ## Controls
 
 On a phone, slide a finger anywhere on the screen to lead him: he moves as far as your finger
-does, and stays there when you let go. **Steering**, on the title and pause screens, switches
+does, and stays there when you let go. **Steering**, on the title screen and in the pause menu's settings, switches
 to a joystick, to tilting the phone or to round direction buttons, and sets how sensitive
 swiping and tilting are. While tilting, **Level** makes the way you hold the phone now level
 flight. Tilting needs an https address, so it works online but not
@@ -28,11 +28,14 @@ round buttons.
 
 The firework button,
 Space or Enter lights a firework in flight. Space or Enter also starts a flight, and
-skips to the next scene of the story. P, Escape or the button at the
-top right pauses. The button at the top left, or M, turns the
-sound off and on. Browsers only allow sound after the first press. The button next to
-it, or F, turns full screen on and off. It is hidden where the browser can't do that,
-as on iPhones, and during a flight on narrow phones.
+skips to the next scene of the story. When he carries a sword or a shield, it has a button too, or
+Q for the sword and E for the shield.
+
+P, Escape or the button at the top right pauses. The menu that opens has the volume, full
+screen and the settings: steering, and how loud the music and the effects are. M turns the
+sound off and on, and F full screen. On the other screens both have a button at the top left.
+Browsers only allow sound after the first press. Full screen is hidden where the browser can't do it,
+as on iPhones.
 
 ## Tuning
 
@@ -67,7 +70,7 @@ run `npm run dev`.
 | Folder | What is in it |
 | --- | --- |
 | `src/flight` | The rules: movement, equipment, weather, places, obstacles, flyers, pickups, missions, shop and hits. No drawing |
-| `src/world` | Everything drawn in 3D: chicken, equipment, places, weather, flyers, the eagle, pickups, workshop |
+| `src/world` | Everything drawn in 3D: chicken, equipment, places, weather, flyers, the bosses, pickups, workshop |
 | `src/story.ts` | The opening story and the ending, scene by scene |
 | `src/ui.ts` | Screens, words and controls |
 | `src/steering.ts` | How swipes and tilting turn into steering |

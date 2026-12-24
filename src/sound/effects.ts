@@ -124,10 +124,53 @@ export const EFFECTS = {
     // A flame catches.
     wash(context, out, { at: at + 0.4, length: 0.9, filter: 'bandpass', from: 400, to: 1800, volume: 0.32, attack: 0.15 });
   },
-  reborn: (context, out, at) => {
-    wash(context, out, { at, length: 1, filter: 'bandpass', from: 300, to: 2800, volume: 0.45, attack: 0.08 });
-    run([62, 66, 69, 74, 78, 81, 86], 0.055, 'triangle', 0.17)(context, out, at + 0.05);
-    crow(context, out, at + 0.45, 0.2);
+  slow: (context, out, at) => {
+    // Rising notes, then the clock runs down.
+    powerUp(57)(context, out, at);
+    tone(context, out, { at: at + 0.35, length: 1.1, from: 520, to: 90, wave: 'triangle', volume: 0.26 });
+    for (const [late, pitch] of [[0.4, 1], [0.62, 0.8], [0.92, 1], [1.3, 0.8]]) {
+      wash(context, out, { at: at + late, length: 0.03, filter: 'bandpass', from: 2600 * pitch, sharp: 5, volume: 0.5, attack: 0.001 });
+    }
+  },
+  magnet: (context, out, at) => {
+    // A hum that pulls, and coins that answer.
+    powerUp(58)(context, out, at);
+    tone(context, out, { at: at + 0.3, length: 0.8, from: 90, to: 260, wave: 'sawtooth', volume: 0.12, attack: 0.3 });
+    for (let i = 0; i < 4; i++) clink(context, out, at + 0.5 + i * 0.09, 1 + i * 0.12, 0.05);
+  },
+  golden: (context, out, at) => {
+    powerUp(67, [0, 4, 7, 12, 16, 19, 24, 28], 0.045)(context, out, at);
+    for (let i = 0; i < 6; i++) clink(context, out, at + 0.35 + i * 0.07, 1.1 + i * 0.1, 0.06);
+  },
+  tiny: (context, out, at) => {
+    // Everything gets higher, his voice too.
+    powerUp(72)(context, out, at);
+    tone(context, out, { at: at + 0.25, length: 0.45, from: 300, to: 1500, wave: 'triangle', volume: 0.18 });
+    bok(context, out, at + 0.62, 2.2, 0.16);
+    bok(context, out, at + 0.78, 2.6, 0.14);
+  },
+  corn: (context, out, at) => {
+    powerUp(55)(context, out, at);
+    // Loaded, and ready.
+    for (const late of [0.42, 0.56]) wash(context, out, { at: at + late, length: 0.07, filter: 'bandpass', from: 1500, sharp: 3, volume: 0.7, attack: 0.002 });
+    squawk(context, out, at + 0.68, 1.2, 0.14);
+  },
+  lantern: (context, out, at) => {
+    powerUp(65)(context, out, at);
+    wash(context, out, { at: at + 0.35, length: 0.7, filter: 'bandpass', from: 500, to: 2400, volume: 0.26, attack: 0.2 });
+    run([77, 84], 0.12, 'sine', 0.1)(context, out, at + 0.5);
+  },
+  pop: (context, out, at) => {
+    const pitch = 0.9 + Math.random() * 0.3;
+    tone(context, out, { at, length: 0.07, from: 300 * pitch, to: 950 * pitch, wave: 'triangle', volume: 0.24, attack: 0.002 });
+    wash(context, out, { at, length: 0.05, filter: 'highpass', from: 2400, volume: 0.22, attack: 0.001 });
+  },
+  /** He loses a heart, but not his wings. */
+  hurt: (context, out, at) => {
+    squawk(context, out, at, 1.25, 0.32);
+    tone(context, out, { at, length: 0.3, from: 170, to: 48, volume: 0.6 });
+    wash(context, out, { at, length: 0.35, filter: 'lowpass', from: 2600, to: 220, volume: 0.5 });
+    [74, 69, 65].forEach((note, i) => tone(context, out, { at: at + 0.12 + i * 0.1, length: 0.18, from: hertz(note), wave: 'triangle', volume: 0.16 }));
   },
   crash: (context, out, at) => {
     // "Bok-bgaaaaawk!", getting weaker as he falls.
@@ -172,6 +215,117 @@ export const EFFECTS = {
   screech: (context, out, at) => {
     call(context, out, { at, length: 0.75, volume: 0.3, pitch: [1500, 2300, 2150, 1700, 1100], beak: [0.6, 1, 1, 0.9, 0.5], hoarse: 0.8 });
     wash(context, out, { at, length: 0.8, filter: 'bandpass', from: 700, to: 260, volume: 0.45, attack: 0.25 });
+  },
+  /** A boss is coming: a deep blast of horns over a big drum. */
+  impact: (context, out, at) => {
+    [38, 45, 50, 53].forEach((note, i) => {
+      tone(context, out, { at, length: 1.7, from: hertz(note), to: hertz(note) * 0.97, wave: 'sawtooth', volume: 0.13 - i * 0.02, attack: 0.05 });
+      tone(context, out, { at, length: 1.7, from: hertz(note) * 1.007, wave: 'sawtooth', volume: 0.1 - i * 0.015, attack: 0.05 });
+    });
+    tone(context, out, { at, length: 1.1, from: 120, to: 32, volume: 0.7 });
+    wash(context, out, { at, length: 1.6, filter: 'highpass', from: 3000, volume: 0.16, attack: 0.004 });
+  },
+  /** The dragon. */
+  roar: (context, out, at) => {
+    call(context, out, { at, length: 1.3, volume: 0.42, pitch: [95, 150, 135, 110, 60], beak: [0.3, 1, 1, 0.8, 0.2], hoarse: 1 });
+    wash(context, out, { at, length: 1.4, filter: 'lowpass', from: 900, to: 160, volume: 0.6, attack: 0.12 });
+    tone(context, out, { at, length: 1.2, from: 90, to: 42, wave: 'sawtooth', volume: 0.2, attack: 0.1 });
+  },
+  /** Eight fires at once. */
+  breath: (context, out, at) => {
+    wash(context, out, { at, length: 1.1, filter: 'bandpass', from: 380, to: 1500, sharp: 0.8, volume: 0.6, attack: 0.1 });
+    crackle(context, out, at, 1, 16, 0.2);
+  },
+  /** Medusa and her snakes. */
+  hiss: (context, out, at) => {
+    [0, 0.2, 0.34].forEach((late, i) => {
+      wash(context, out, { at: at + late, length: 0.55 - i * 0.1, filter: 'bandpass', from: 5200, to: 7600, sharp: 2.5, volume: 0.42, attack: 0.07 });
+    });
+  },
+  /** He turns to stone. */
+  freeze: (context, out, at) => {
+    tone(context, out, { at, length: 0.35, from: 1900, to: 420, wave: 'triangle', volume: 0.2, attack: 0.002 });
+    wash(context, out, { at, length: 0.16, filter: 'bandpass', from: 1700, to: 500, sharp: 2, volume: 0.6, attack: 0.002 });
+  },
+  /** Shots from the flying saucers. */
+  zap: (context, out, at) => {
+    [0, 0.08, 0.17].forEach((late, i) => {
+      tone(context, out, { at: at + late, length: 0.2, from: 1700 - i * 200, to: 180, wave: 'sawtooth', volume: 0.13, attack: 0.002 });
+      tone(context, out, { at: at + late, length: 0.16, from: 2600 - i * 300, to: 420, volume: 0.12, attack: 0.002 });
+    });
+  },
+  /** Something from another world, coming or going. */
+  saucer: (context, out, at) => {
+    [420, 620, 460, 760, 520, 980].forEach((from, i, all) => {
+      tone(context, out, { at: at + i * 0.17, length: 0.26, from, to: all[i + 1] ?? 1600, volume: 0.17, attack: 0.04 });
+      tone(context, out, { at: at + i * 0.17, length: 0.26, from: from * 1.02, to: (all[i + 1] ?? 1600) * 1.02, wave: 'triangle', volume: 0.09, attack: 0.04 });
+    });
+  },
+  /** The yeti. */
+  growl: (context, out, at) => {
+    call(context, out, { at, length: 0.7, volume: 0.4, pitch: [130, 210, 190, 120], beak: [0.2, 0.8, 0.9, 0.2], hoarse: 1 });
+    wash(context, out, { at, length: 0.7, filter: 'lowpass', from: 700, to: 200, volume: 0.35, attack: 0.08 });
+  },
+  /** The ring of a blade that is drawn. */
+  sword: (context, out, at) => {
+    powerUp(64)(context, out, at);
+    [2100, 3150, 4730].forEach((from, i) => tone(context, out, { at: at + 0.32, length: 1 - i * 0.2, from, to: from * 1.02, volume: 0.09 / (i + 1), attack: 0.02 }));
+    wash(context, out, { at: at + 0.2, length: 0.3, filter: 'highpass', from: 3000, to: 7000, volume: 0.26, attack: 0.16 });
+  },
+  shield: (context, out, at) => {
+    powerUp(55)(context, out, at);
+    [330, 495, 742].forEach((from, i) => tone(context, out, { at: at + 0.36, length: 0.8, from, wave: 'triangle', volume: 0.16 / (i + 1), attack: 0.003 }));
+  },
+  /** One swing, and everything falls in two. */
+  slash: (context, out, at) => {
+    wash(context, out, { at, length: 0.34, filter: 'bandpass', from: 900, to: 6500, sharp: 1.2, volume: 0.9, attack: 0.07 });
+    [1900, 2870, 4300, 5800].forEach((from, i) => tone(context, out, { at: at + 0.13, length: 0.9 - i * 0.15, from, to: from * 0.99, volume: 0.13 / (i + 1), attack: 0.002 }));
+    tone(context, out, { at: at + 0.15, length: 0.5, from: 190, to: 42, volume: 0.6 });
+    [0.28, 0.4, 0.55].forEach((late) => wash(context, out, { at: at + late, length: 0.35, filter: 'lowpass', from: 1100, to: 160, volume: 0.45 }));
+  },
+  /** The bubble closes around him. */
+  guard: (context, out, at) => {
+    tone(context, out, { at, length: 0.7, from: 130, to: 390, wave: 'triangle', volume: 0.35, attack: 0.05 });
+    [523, 784, 1175].forEach((from, i) => tone(context, out, { at: at + 0.12 + i * 0.07, length: 0.9, from, volume: 0.13, attack: 0.02 }));
+    wash(context, out, { at, length: 0.7, filter: 'bandpass', from: 500, to: 3000, volume: 0.26, attack: 0.2 });
+  },
+  /** The water bursts out of the river. */
+  surge: (context, out, at) => {
+    wash(context, out, { at, length: 1.3, filter: 'lowpass', from: 260, to: 2600, volume: 0.6, attack: 0.18 });
+    wash(context, out, { at: at + 0.35, length: 1, filter: 'highpass', from: 2600, volume: 0.24, attack: 0.1 });
+    tone(context, out, { at, length: 0.8, from: 55, to: 130, volume: 0.5, attack: 0.08 });
+  },
+  /** A whale sings as it leaps. */
+  whale: (context, out, at) => {
+    tone(context, out, { at, length: 0.55, from: 210, to: 520, volume: 0.3, attack: 0.09 });
+    tone(context, out, { at: at + 0.45, length: 0.9, from: 540, to: 165, volume: 0.3, attack: 0.08 });
+    tone(context, out, { at, length: 1.2, from: 105, to: 70, wave: 'triangle', volume: 0.3, attack: 0.1 });
+    wash(context, out, { at, length: 0.8, filter: 'bandpass', from: 700, to: 2600, sharp: 0.7, volume: 0.5, attack: 0.03 });
+  },
+  /** The horn of the nomads. */
+  horn: (context, out, at) => {
+    [[0, 0.32, 50], [0.36, 1, 57]].forEach(([late, length, note]) => {
+      [1, 1.006, 2.01].forEach((times, i) => tone(context, out, {
+        at: at + late, length, from: hertz(note) * times * 0.96, to: hertz(note) * times, wave: 'sawtooth', volume: 0.15 / (i + 1), attack: 0.06,
+      }));
+    });
+  },
+  /** Nets fly through the air. */
+  cast: (context, out, at) => {
+    [0, 0.1, 0.22].forEach((late) => {
+      wash(context, out, { at: at + late, length: 0.5, filter: 'bandpass', from: 700, to: 2200, sharp: 2, volume: 0.45, attack: 0.12 });
+    });
+  },
+  /** Snow and ice bury the dragon. */
+  avalanche: (context, out, at) => {
+    wash(context, out, { at, length: 2, filter: 'lowpass', from: 240, to: 900, volume: 0.7, attack: 0.4 });
+    for (let i = 0; i < 9; i++) tone(context, out, { at: at + 0.3 + i * 0.11 + Math.random() * 0.05, length: 0.25, from: 120 - i * 5, to: 40, volume: 0.36 });
+  },
+  /** The ground opens, takes Medusa and shuts. */
+  pit: (context, out, at) => {
+    wash(context, out, { at, length: 1.7, filter: 'bandpass', from: 260, to: 1100, volume: 0.5, attack: 0.3 });
+    call(context, out, { at: at + 0.35, length: 1.3, volume: 0.26, pitch: [900, 1150, 820, 420, 160], beak: [0.6, 1, 0.9, 0.6, 0.2], hoarse: 0.7 });
+    tone(context, out, { at: at + 1.75, length: 0.6, from: 110, to: 36, volume: 0.6 });
   },
   /** Feathers, thrown like daggers. */
   volley: (context, out, at) => {

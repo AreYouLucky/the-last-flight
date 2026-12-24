@@ -50,6 +50,7 @@ export class ShopScreen {
       button.tabIndex = chosen ? 0 : -1;
     }
     this.draw();
+    find(`#wares [data-pick="${this.trying}"]`).scrollIntoView({ block: 'nearest' });
     this.onTry(this.looks);
   }
 
@@ -74,7 +75,7 @@ export class ShopScreen {
       button.append(label, make('span', owned ? '' : 'price', owned ? 'Yours' : price.toLocaleString('en')));
       if (colors.length > 0) {
         const dots = make('i', 'dots');
-        dots.append(...(part === 'feathers' ? colors.slice(0, 1) : colors).map((color) => {
+        dots.append(...(part === 'feathers' ? colors.filter((_, i) => i !== 1) : colors).slice(0, 4).map((color) => {
           const dot = make('b');
           dot.style.background = `#${color.toString(16).padStart(6, '0')}`;
           return dot;

@@ -37,6 +37,8 @@ export const BANG: Burst[] = [0xff5a4a, 0xffd84d, 0x6fd3d6, 0xfff4dc].map((color
   { color, count: 14, speed: 11, size: 0.2, life: 0.9, gravity: 5 }
 ));
 export const SPLASH: Burst = { color: 0xd9f6f4, count: 14, speed: 7, size: 0.22, life: 0.8, gravity: 15 };
+/** What is left when a cob hits. */
+export const POPCORN: Burst = { color: 0xfff3c4, count: 9, speed: 7, size: 0.3, life: 0.8, gravity: 7 };
 export const DUST: Burst = { color: 0xe8cfa0, count: 14, speed: 1.8, size: 0.16, life: 0.8, gravity: -0.6 };
 
 /** Feathers, sparks and splinters. */

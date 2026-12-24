@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Look, Obstacle } from '../flight/course.ts';
+import { type Look, type Obstacle, slideAt } from '../flight/course.ts';
 import { type Place, placeAt } from '../flight/places.ts';
 import { PALETTE, ball, hash, join, paint, piece, rod } from './shapes.ts';
 
@@ -36,7 +36,7 @@ function rockShape(): THREE.BufferGeometry {
   return geometry;
 }
 
-type Solid = Exclude<Look, 'bolt'>;
+type Solid = Exclude<Look, 'bolt' | 'ray' | 'geyser'>;
 
 const tint = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b);
 /** Rock, wood and leaves take on the colours of the place. More than 1 makes them lighter. */
@@ -90,17 +90,32 @@ export class Obstacles {
       const { path, pushed = 0 } = obstacle;
       if (pushed > PUSH_SECONDS) continue;
       const z = at - obstacle.at;
+      const slid = slideAt(obstacle, -z);
       const tints = TINTS[placeAt(obstacle.at).place];
       // Pushed bars fly off, away from the middle: trunks up or down, the rest sideways.
-      const flung = 45 * (pushed / PUSH_SECONDS) ** 1.5;
+      const flung = obstacle.sliced ? 0 : 45 * (pushed / PUSH_SECONDS) ** 1.5;
       obstacle.bars.forEach((bar, n) => {
-        // Lightning is drawn in hazards.ts.
-        if (bar.look === 'bolt') return;
+        // Lightning, rays and water are drawn in hazards.ts.
+        if (bar.look === 'bolt' || bar.look === 'ray' || bar.look === 'geyser') return;
         const dx = bar.bx - bar.ax;
         const dy = bar.by - bar.ay;
         const length = Math.hypot(dx, dy);
-        const shiftX = bar.look === 'log' ? 0 : flung * Math.sign((bar.look === 'branch' ? bar.ax : bar.ax + bar.bx - path.x * 2) || 1);
-        const shiftY = bar.look === 'log' ? flung * Math.sign((bar.ay + bar.by) / 2 - path.y) : 0;
+        const shiftX = slid.x + (bar.look === 'log' ? 0 : flung * Math.sign((bar.look === 'branch' ? bar.ax : bar.ax + bar.bx - path.x * 2) || 1));
+        const shiftY = slid.y + (bar.look === 'log' ? flung * Math.sign((bar.ay + bar.by) / 2 - path.y) : 0);
+        if (obstacle.sliced) {
+          // Cut in the middle: both halves tip over and fall, away from each other.
+          for (const half of [-1, 1]) {
+            const fall = 34 * pushed ** 2;
+            position.set(
+              (bar.ax + bar.bx) / 2 + (dx * half) / 4 + slid.x + (half * dx / length + (dx === 0 ? half : 0)) * pushed * 5,
+              (bar.ay + bar.by) / 2 + (dy * half) / 4 + slid.y + (half > 0 ? 5 : 1) * pushed - fall, z,
+            );
+            turn.setFromUnitVectors(UP, direction.set(dx / length, dy / length, 0));
+            turn.premultiply(spin.setFromAxisAngle(FORWARD, half * pushed * 1.1));
+            this.place(this.meshes[bar.look], turn, size.set(bar.r, length / 2, bar.r), bar.look === 'rock' ? tints.rock : tints.wood);
+          }
+          return;
+        }
         position.set((bar.ax + bar.bx) / 2 + shiftX, (bar.ay + bar.by) / 2 + shiftY, z);
         turn.setFromUnitVectors(UP, direction.set(dx / length, dy / length, 0));
         spin.setFromAxisAngle(UP, hash(n, Math.round(obstacle.at)) * 6);
@@ -131,6 +146,7 @@ export class Obstacles {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
+const FORWARD = new THREE.Vector3(0, 0, 1);
 const matrix = new THREE.Matrix4();
 const position = new THREE.Vector3();
 const direction = new THREE.Vector3();

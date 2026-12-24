@@ -22,9 +22,12 @@ export interface Conditions {
   sand: number;
   gloom: number;
   mist: number;
+  /** The night of the later stages, and how red it is, from 0 to 1. The weather itself never sets them. */
+  night: number;
+  dread: number;
 }
 
-type Strength = Omit<Conditions, 'sky'>;
+type Strength = Omit<Conditions, 'sky' | 'night' | 'dread'>;
 
 /** Tweak the weather here. `push` and `lift` are the strongest gusts. */
 const SKIES: Record<Sky, Strength> = {
@@ -49,6 +52,16 @@ const BLEND = 45;
 
 /** How far he can see in the cave. */
 const CAVE_SIGHT = 0.8;
+
+/** How far he can see at night. */
+const NIGHT_SIGHT = 0.6;
+
+/** The same weather in the dark. A lamp helps. `lit` is how brightly a lantern shines, from 0 to 1. */
+export function darken(now: Conditions, dark: number, dread: number, { murk }: Handling, lit = 0): Conditions {
+  const night = dark * (1 - 0.85 * lit);
+  const sight = Math.min(now.sight, 1 - (1 - NIGHT_SIGHT) * murk * night);
+  return { ...now, night, dread, sight: Math.max(sight, 0.9 * lit) };
+}
 
 /** Dangerous enough to make coins worth more. */
 export const isWild = (sky: Sky): boolean => sky === 'storm' || sky === 'sand' || sky === 'snow';
@@ -100,7 +113,7 @@ export class Weather {
 
     // There is no weather in the cave, only darkness.
     const outside = 1 - shareOf('cave', flown);
-    const result = { sky: outside < 0.5 ? 'clear' : now.sky } as Conditions;
+    const result = { sky: outside < 0.5 ? 'clear' : now.sky, night: 0, dread: 0 } as Conditions;
     for (const key of STRENGTHS) {
       const old = SKIES[before.sky][key] * (key === 'push' ? before.side : 1);
       const next = SKIES[now.sky][key] * (key === 'push' ? now.side : 1);

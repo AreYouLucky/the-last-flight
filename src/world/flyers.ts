@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { type Obstacle, flyerAt } from '../flight/course.ts';
 import type { Hazards } from './hazards.ts';
 import { PUSH_SECONDS } from './obstacles.ts';
-import { PALETTE, ball, box, cone, join, paint, piece, rod, sheet } from './shapes.ts';
+import { whale } from './whale.ts';
+import { PALETTE, ball, bendable, box, cone, join, paint, piece, rod, sheet } from './shapes.ts';
 
 const { beak } = PALETTE;
 const CROW = 0x343a52;
@@ -52,6 +53,62 @@ const quill = () => join(
   piece(box(3, 0.05, 0.05), 0xffffff, { at: [-4, 0, 0] }),
 );
 
+/** One of Medusa's snakes, stretched out along x with its mouth at the origin. */
+const snake = () => join(
+  ...Array.from({ length: 11 }, (_, i) => piece(ball(0.34 - i * 0.02, 1), i % 2 ? 0x2f8a4a : 0x8fe06a, {
+    at: [-0.75 - i * 0.36, Math.sin(i * 0.95) * 0.34, Math.cos(i * 0.95) * 0.12],
+  })),
+  piece(ball(0.46, 1), 0x3fa85a, { at: [-0.45, 0, 0], size: [1.25, 0.7, 1] }),
+  ...[-1, 1].flatMap((side) => [
+    piece(ball(0.13, 1), 0xffe45c, { at: [-0.25, 0.26, side * 0.24] }),
+    piece(cone(0.06, 0.36, 4), 0xffffff, { at: [0.02, -0.22, side * 0.15], turn: [Math.PI, 0, 0] }),
+    piece(box(0.6, 0.05, 0.05), 0xff3a4a, { at: [0.35, 0, side * 0.07], turn: [0, side * -0.3, 0] }),
+  ]),
+);
+
+/** A yetimite: one of the yeti's young. It enjoys the flight. */
+const yetimite = () => join(
+  piece(ball(0.62, 1), 0xf3f8ff, { size: [1, 1.1, 0.9] }),
+  piece(ball(0.4, 1), 0x6f9fc6, { at: [0, 0.12, 0.34], size: [1, 0.9, 0.7] }),
+  piece(box(0.34, 0.14, 0.12), 0x2a1a24, { at: [0, -0.1, 0.6] }),
+  ...[-1, 1].flatMap((side) => [
+    piece(ball(0.12, 1), 0xffffff, { at: [side * 0.17, 0.27, 0.56] }),
+    piece(ball(0.06, 1), 0x1a1220, { at: [side * 0.17, 0.27, 0.66] }),
+    piece(cone(0.11, 0.42, 4), 0x8a7a6a, { at: [side * 0.4, 0.72, 0], turn: [0, 0, side * -0.6] }),
+    piece(rod(0.14, 0.18, 0.75, 5), 0xf3f8ff, { at: [side * 0.78, 0.3, 0], turn: [0, 0, side * -0.9] }),
+    piece(rod(0.17, 0.17, 0.5, 5), 0xc9d9ea, { at: [side * 0.3, -0.75, 0] }),
+  ]),
+);
+
+/** A lightning bolt that Zeus throws, facing him, with its point down. */
+const spark = () => join(
+  ...([[0.42, 1.15, -0.32, 0.12, 0.3], [-0.38, 0.12, 0.38, 0.12, 0.3], [0.3, 0.12, -0.2, -1.15, 0.24]] as const).flatMap(([ax, ay, bx, by, wide]) => {
+    const long = Math.hypot(bx - ax, by - ay) + wide * 0.5;
+    const place = { at: [(ax + bx) / 2, (ay + by) / 2, 0], turn: [0, 0, Math.atan2(ax - bx, by - ay)] } as const;
+    return [
+      piece(box(wide, long, 0.3), 0xffd21f, { at: [...place.at], turn: [...place.turn] }),
+      piece(box(wide * 0.5, long * 0.94, 0.4), 0xfffbe0, { at: [...place.at], turn: [...place.turn] }),
+    ];
+  }),
+);
+
+/** A net, spread out in the air and facing him, with stones around its edge. */
+const net = () => {
+  const ROPE = 0xe9d3a0;
+  const across = [-0.66, -0.33, 0, 0.33, 0.66];
+  return join(
+    piece(new THREE.TorusGeometry(1, 0.075, 5, 16), 0xb98a4c),
+    ...across.flatMap((at) => {
+      const long = Math.sqrt(1 - at * at) * 2;
+      return [
+        piece(box(long, 0.055, 0.055), ROPE, { at: [0, at, 0] }),
+        piece(box(0.055, long, 0.055), ROPE, { at: [at, 0, 0] }),
+      ];
+    }),
+    ...Array.from({ length: 8 }, (_, i) => piece(ball(0.15, 0), 0x6b6f7c, { at: [Math.cos(i * Math.PI / 4) * 1.05, Math.sin(i * Math.PI / 4) * 1.05, 0] })),
+  );
+};
+
 /** A goblin with a bow on a watchtower. The origin is where his arrows leave. */
 const goblin = () => {
   const skin = 0x7dbb3f;
@@ -89,10 +146,17 @@ export class Flyers {
   private readonly goblins: THREE.InstancedMesh;
   private readonly quills: THREE.InstancedMesh;
   private readonly logs: THREE.InstancedMesh;
+  private readonly fireballs: THREE.InstancedMesh;
+  private readonly snakes: THREE.InstancedMesh;
+  private readonly lasers: THREE.InstancedMesh;
+  private readonly yetimites: THREE.InstancedMesh;
+  private readonly sparks: THREE.InstancedMesh;
+  private readonly nets: THREE.InstancedMesh;
+  private readonly whales: THREE.InstancedMesh;
 
   constructor() {
-    const make = (shape: THREE.BufferGeometry, count: number) => {
-      const mesh = new THREE.InstancedMesh(shape, paint, count);
+    const make = (shape: THREE.BufferGeometry, count: number, material: THREE.Material = paint) => {
+      const mesh = new THREE.InstancedMesh(shape, material, count);
       mesh.castShadow = true;
       mesh.frustumCulled = false;
       mesh.count = 0;
@@ -106,6 +170,20 @@ export class Flyers {
     this.arrows = make(arrow(), MOST);
     this.goblins = make(goblin(), 24);
     this.quills = make(quill(), MOST);
+    this.snakes = make(snake(), MOST);
+    this.yetimites = make(yetimite(), MOST);
+    const bright = bendable(new THREE.MeshBasicMaterial({ vertexColors: true }));
+    this.fireballs = make(join(
+      piece(ball(0.6, 1), 0xffb52a), piece(ball(0.4, 1), 0xfff0a0, { at: [0, 0, 0.35] }),
+    ), MOST, bright);
+    this.sparks = make(spark(), MOST, bright);
+    this.nets = make(net(), MOST);
+    this.whales = make(whale(), 16);
+    this.lasers = make(join(
+      piece(rod(0.2, 0.2, 3.4, 6), 0x8dff5a, { at: [-1.7, 0, 0], turn: [0, 0, Math.PI / 2] }),
+      piece(rod(0.1, 0.1, 3.6, 6), 0xf0ffe0, { at: [-1.7, 0, 0.14], turn: [0, 0, Math.PI / 2] }),
+      piece(ball(0.3, 1), 0xd8ff9a),
+    ), MOST, bright);
     this.logs = make(join(
       piece(rod(0.42, 0.42, 2, 8), 0x3a2216, { turn: [0, 0, Math.PI / 2] }),
       ...[-1, 1].map((side) => piece(rod(0.36, 0.36, 0.06, 8), 0xff8a2a, { at: [side, 0, 0], turn: [0, 0, Math.PI / 2] })),
@@ -140,7 +218,7 @@ export class Flyers {
   }
 
   update(obstacles: readonly Obstacle[], at: number, time: number, hazards: Hazards): void {
-    const others = [this.logs, this.fish, this.arrows, this.goblins, this.quills];
+    const others = [this.logs, this.fish, this.arrows, this.goblins, this.quills, this.fireballs, this.snakes, this.lasers, this.yetimites, this.sparks, this.nets, this.whales];
     for (const mesh of others) mesh.count = 0;
     const place = (mesh: THREE.InstancedMesh) => {
       if (mesh.count >= mesh.instanceMatrix.count) return;
@@ -186,6 +264,41 @@ export class Flyers {
           root.quaternion.setFromUnitVectors(FORWARD, direction.set(next.x - now.x, next.y - now.y, 1).normalize());
           root.scale.setScalar(1.35);
           place(this.quills);
+          root.scale.setScalar(1);
+          return;
+        }
+        if (flyer.look === 'whale') {
+          if (ahead > (flyer.starts ?? 1)) return; // It is still under water.
+          const next = flyerAt(flyer, ahead - 1);
+          root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung, -ahead);
+          // Its nose follows its way, and it turns over as it goes past.
+          root.rotation.set(Math.max(0, 6 - ahead) * 0.05, Math.sin(time * 2 + i) * 0.25, Math.atan2(now.x - next.x, Math.max(0.05, next.y - now.y)) * 0.6);
+          root.scale.setScalar(1.05);
+          place(this.whales);
+          root.scale.setScalar(1);
+          return;
+        }
+        if (flyer.look === 'fireball' || flyer.look === 'snake' || flyer.look === 'laser' || flyer.look === 'yetimite' || flyer.look === 'spark' || flyer.look === 'net') {
+          const starts = flyer.starts ?? 1;
+          if (ahead > starts || obstacle.passed) return;
+          const next = flyerAt(flyer, ahead - 1);
+          root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung, -ahead);
+          // A snake holds its head up, so its body can be seen.
+          direction.set(next.x - now.x, next.y - now.y + (flyer.look === 'snake' ? 0.8 : 0), 1).normalize();
+          root.quaternion.setFromUnitVectors(FORWARD, direction);
+          // They grow as they leave the boss.
+          root.scale.setScalar(Math.min(1, 0.35 + (starts - ahead) / 12));
+          if (flyer.look === 'snake') root.quaternion.multiply(twist.setFromAxisAngle(FORWARD, time * 7 + i));
+          if (flyer.look === 'yetimite') root.rotation.set(time * 7 + i, time * 3, i);
+          if (flyer.look === 'spark') root.rotation.set(0, 0, Math.sin(time * 16 + i * 2) * 0.35);
+          if (flyer.look === 'net') root.rotation.set(Math.sin(time * 5 + i) * 0.25, 0, time * 3 + i);
+          if (flyer.look === 'fireball') {
+            root.rotation.set(0, 0, 0);
+            const { x, y, z } = root.position;
+            // The flames trail behind it.
+            for (let k = 0; k < 2; k++) hazards.flame(x - direction.x * k * 0.7, y + 0.1 - direction.y * k * 0.7, z - 0.2 - k * 0.8, 1.7 - k * 0.4, time + i + k);
+          }
+          place({ fireball: this.fireballs, snake: this.snakes, laser: this.lasers, yetimite: this.yetimites, spark: this.sparks, net: this.nets }[flyer.look]);
           root.scale.setScalar(1);
           return;
         }
@@ -244,6 +357,7 @@ export class Flyers {
 
 const FORWARD = new THREE.Vector3(1, 0, 0);
 const direction = new THREE.Vector3();
+const twist = new THREE.Quaternion();
 const root = new THREE.Object3D();
 const wing = new THREE.Object3D();
 const matrix = new THREE.Matrix4();

@@ -42,11 +42,18 @@
       <section id="hud">
         <p id="points">0</p>
         <p id="metres"></p>
+        <div id="hearts" role="img"></div>
         <div id="status">
           <p id="sky" aria-live="polite"></p>
           <p id="clones"></p>
-          <p id="rebirth"></p>
-          <p id="eagle"></p>
+          <p id="boss"></p>
+          <p id="guard"></p>
+          <p id="slow"></p>
+          <p id="magnet"></p>
+          <p id="golden"></p>
+          <p id="tiny"></p>
+          <p id="corn"></p>
+          <p id="lantern"></p>
         </div>
         <p id="alert" role="status"></p>
         <p id="gain"></p>
@@ -87,7 +94,7 @@
           <h2>Steering</h2>
           <div class="steerings"></div>
           <p class="steering-note" role="status"></p>
-          <label class="sensitivity">Sensitivity <input type="range" min="0" step="1" /> <b></b></label>
+          <label class="slider sensitivity">Sensitivity <input type="range" min="0" step="1" /> <b></b></label>
           <div class="actions">
             <button class="fly primary" type="button">Fly</button>
             <button class="to-title" type="button">Back</button>
@@ -97,14 +104,22 @@
 
       <section id="paused">
         <div class="panel">
-          <h2>Paused</h2>
-          <ul class="goals"></ul>
-          <div class="steerings"></div>
-          <p class="steering-note" role="status"></p>
-          <label class="sensitivity">Sensitivity <input type="range" min="0" step="1" /> <b></b></label>
-          <div class="actions">
-            <button id="resume" class="primary" type="button">Fly on</button>
+          <h2 id="paused-title">Paused</h2>
+          <div id="menu">
+            <ul class="goals"></ul>
+            <button id="resume" class="primary" type="button">Resume</button>
+            <button id="to-settings" type="button">Settings</button>
+            <label class="slider">Volume <input type="range" min="0" max="10" step="1" data-volume="all" /> <b></b></label>
+            <button id="menu-full" type="button" hidden>Full screen</button>
             <button id="stop" type="button">Stop here</button>
+          </div>
+          <div id="settings" hidden>
+            <div class="steerings"></div>
+            <p class="steering-note" role="status"></p>
+            <label class="slider sensitivity">Sensitivity <input type="range" min="0" step="1" /> <b></b></label>
+            <label class="slider">Music <input type="range" min="0" max="10" step="1" data-volume="music" /> <b></b></label>
+            <label class="slider">Effects <input type="range" min="0" max="10" step="1" data-volume="effects" /> <b></b></label>
+            <button id="settings-back" type="button">Back</button>
           </div>
         </div>
       </section>
@@ -203,6 +218,24 @@
         </svg>
         <span id="fireworks"></span>
       </button>
+
+      <div id="carried">
+        <button id="sword" type="button" aria-label="Swing the sword" aria-keyshortcuts="Q" hidden>
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M40 5 38 15 21 32l-5-5L33 10z" fill="#f2faff" stroke="#2b1c12" stroke-width="2" stroke-linejoin="round" />
+            <path d="m11 25 12 12-3.5 3.5L7.5 28.5z" fill="#ffc83a" stroke="#2b1c12" stroke-width="2" stroke-linejoin="round" />
+            <path d="m13 34-7 7" stroke="#2b1c12" stroke-width="7" stroke-linecap="round" /><path d="m13 34-7 7" stroke="#b5673a" stroke-width="3.5" stroke-linecap="round" />
+          </svg>
+          <span id="swords"></span><kbd>Q</kbd>
+        </button>
+        <button id="shield" type="button" aria-label="Use the shield" aria-keyshortcuts="E" hidden>
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M24 4c6 4 11 5 17 5 0 17-4 28-17 35C11 37 7 26 7 9c6 0 11-1 17-5Z" fill="#2f7fd6" stroke="#ffc83a" stroke-width="3.5" stroke-linejoin="round" />
+            <path d="M24 13v21M15 20h18" stroke="#fff4dc" stroke-width="4.5" stroke-linecap="round" />
+          </svg>
+          <span id="shields"></span><kbd>E</kbd>
+        </button>
+      </div>
 
       <button id="level" type="button">
         <svg viewBox="0 0 48 24" aria-hidden="true">

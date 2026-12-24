@@ -1,7 +1,7 @@
 import { SENSITIVITIES, STEERINGS, type Steering } from './steering.ts';
 import { make, radios } from './workshop-screen.ts';
 
-/** Where the player picks how to steer, and how sensitively: on its own screen and on the pause screen. */
+/** Where the player picks how to steer, and how sensitively: on its own screen and in the settings of the pause menu. */
 export class SteeringScreen {
   private chosen: Steering;
   private readonly onChange: (steering: Steering) => Promise<string>;

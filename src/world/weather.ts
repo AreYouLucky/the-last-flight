@@ -8,7 +8,7 @@ const FLAKES = 520;
 /** The box around the camera that rain and snow fall in. */
 const BOX = new THREE.Vector3(36, 24, 46);
 
-const CLEAR: Conditions = { sky: 'clear', push: 0, lift: 0, drag: 0, sink: 0, sight: 1, rain: 0, snow: 0, sand: 0, gloom: 0, mist: 0 };
+const CLEAR: Conditions = { sky: 'clear', push: 0, lift: 0, drag: 0, sink: 0, sight: 1, rain: 0, snow: 0, sand: 0, gloom: 0, mist: 0, night: 0, dread: 0 };
 
 /** Rain or snow: a cloud of bits that wraps around the camera. */
 class Falling {
@@ -78,7 +78,7 @@ export class WeatherView {
 
   /** `at` is how far he has flown: each place has its own air. */
   update(dt: number, now: Conditions = CLEAR, speed: number, camera: THREE.Vector3, at: number): void {
-    const { gloom, mist, sand } = now;
+    const { gloom, mist, sand, night, dread } = now;
     this.lightning(dt, now, camera);
 
     const { place, before, share } = placeAt(at);
@@ -87,10 +87,14 @@ export class WeatherView {
     this.fog.near = 60 * now.sight ** 2;
     this.fog.far = 270 * now.sight;
     this.skyLow.copy(old.low).lerp(air.low, share).lerp(HAZE_GLOOM, gloom).lerp(MIST, mist * 0.75).lerp(SAND, sand * 0.9);
-    this.skyTop.copy(old.top).lerp(air.top, share).lerp(TOP_GLOOM, gloom).lerp(MIST, mist * 0.6).lerp(SAND, sand * 0.75).lerp(WHITE, this.flash * 0.45);
+    this.skyTop.copy(old.top).lerp(air.top, share).lerp(TOP_GLOOM, gloom).lerp(MIST, mist * 0.6).lerp(SAND, sand * 0.75)
+      .lerp(dark.copy(NIGHT_TOP).lerp(DREAD_TOP, dread), night).lerp(WHITE, this.flash * 0.45);
+    dark.copy(NIGHT_HAZE).lerp(DREAD_HAZE, dread);
+    this.fog.color.lerp(dark, night);
+    this.skyLow.lerp(dark, night);
     const cave = shareOf('cave', at);
-    this.sunlight = (1 - 0.72 * Math.max(gloom, mist * 0.75, sand * 0.5)) * (1 - 0.72 * cave);
-    this.daylight = (1 - 0.28 * gloom) * (1 - 0.15 * cave) + this.flash * 1.6;
+    this.sunlight = (1 - 0.72 * Math.max(gloom, mist * 0.75, sand * 0.5)) * (1 - 0.72 * cave) * (1 - 0.88 * night);
+    this.daylight = (1 - 0.28 * gloom) * (1 - 0.15 * cave) * (1 - 0.66 * night) + this.flash * 1.6;
 
     this.rain.update(dt, now.rain, velocity.set(now.push * 2.2, -34, speed), camera);
     this.sand.update(dt, sand, velocity.set(now.push * 5, -2 + now.lift, speed), camera);
@@ -108,7 +112,7 @@ export class WeatherView {
     this.flash = damp(this.flash, 0, 5, dt);
     this.boltFor -= dt;
     this.bolt.visible = this.boltFor > 0;
-    if (now.sky !== 'storm' || now.gloom < 0.9) return;
+    if ((now.sky !== 'storm' || now.gloom < 0.9) && now.night < 0.9) return;
     this.untilBolt -= dt;
     if (this.untilBolt > 0) return;
 
@@ -152,6 +156,11 @@ const AIR: Record<Place, ReturnType<typeof air>> = {
 const HAZE_GLOOM = new THREE.Color(0x87908f);
 const MIST = new THREE.Color(0xdfe3e0);
 const SAND = new THREE.Color(0xd9a05c);
+const NIGHT_HAZE = new THREE.Color(0x1d2b4f);
+const NIGHT_TOP = new THREE.Color(0x080d22);
+const DREAD_HAZE = new THREE.Color(0x5c0f18);
+const DREAD_TOP = new THREE.Color(0x16040a);
+const dark = new THREE.Color();
 const WHITE = new THREE.Color(0xffffff);
 const velocity = new THREE.Vector3();
 const way = new THREE.Vector3();

@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import type { Obstacle } from '../flight/course.ts';
-import type { Pickup } from '../flight/pickups.ts';
+import type { Cob } from '../flight/flight.ts';
+import { type Pickup, TIMED, type Timed } from '../flight/pickups.ts';
 import type { Conditions } from '../flight/weather.ts';
 import { Chicken } from './chicken.ts';
+import type { Boss } from '../flight/bosses.ts';
+import { BossView } from './bosses.ts';
 import { Eagle } from './eagle.ts';
 import { Flyers } from './flyers.ts';
 import { Hazards } from './hazards.ts';
 import { Obstacles } from './obstacles.ts';
 import { Particles } from './particles.ts';
-import { Pickups } from './pickups.ts';
+import { POWER_COLORS, Pickups, swordShape } from './pickups.ts';
 import { Scenery, groundHeight } from './scenery.ts';
 import { PALETTE, ball, bend, box, cone, damp, piece, rod, sheet, solid } from './shapes.ts';
 import { WeatherView } from './weather.ts';
@@ -67,6 +70,14 @@ class Flock {
   }
 }
 
+/** The shape of a cut through the air: a thin moon, about two units wide. */
+function crescent(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.absarc(0, 0, 1, 0.1, Math.PI - 0.1, false);
+  shape.absarc(0, -0.42, 1.16, Math.PI - 0.52, 0.52, true);
+  return new THREE.ShapeGeometry(shape, 24).translate(0, -0.7, 0);
+}
+
 /** Everything that is drawn: the camera, the lights and all the actors. */
 export class Stage {
   readonly renderer: THREE.WebGLRenderer;
@@ -88,7 +99,17 @@ export class Stage {
   private readonly obstacles = new Obstacles();
   private readonly flyers = new Flyers();
   private readonly hazards = new Hazards();
-  readonly eagle = new Eagle();
+  /** Every boss, and as many of it as can come at once. */
+  private readonly bosses: Record<Boss, (Eagle | BossView)[]> = {
+    eagle: [new Eagle(0), new Eagle(1)],
+    dragon: [new BossView('dragon')],
+    medusa: [new BossView('medusa')],
+    aliens: [0, 1, 2].map((i) => new BossView('aliens', i)),
+    yeti: [new BossView('yeti')],
+    zeus: [new BossView('zeus')],
+    poseidon: [new BossView('poseidon')],
+    nomads: [new BossView('nomads')],
+  };
   private readonly pickups = new Pickups();
   /** The ring that spreads out when he pushes everything away. */
   private readonly wave = new THREE.Mesh(
@@ -102,6 +123,27 @@ export class Stage {
     new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false }),
   ));
   private powerAge = 1;
+  /** A thin ring around him for each power that lasts, in its colour. */
+  private readonly auras = TIMED.map((power) => {
+    const aura = new THREE.Mesh(
+      new THREE.TorusGeometry(1, 0.022, 5, 44),
+      new THREE.MeshBasicMaterial({ color: POWER_COLORS[power], transparent: true, depthWrite: false, fog: false }),
+    );
+    aura.visible = false;
+    return aura;
+  });
+  /** The sword he swings, and the cut that flies ahead of it. */
+  private readonly sword = new THREE.Mesh(swordShape(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, fog: false }));
+  private readonly cut = new THREE.Mesh(
+    crescent(), new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }),
+  );
+  private slashAge = 1;
+  /** The bubble of his shield. */
+  private readonly bubble = new THREE.Group();
+  private readonly bubbleSkin = new THREE.MeshBasicMaterial({ color: 0x58b4ff, transparent: true, opacity: 0.2, depthWrite: false, fog: false });
+  private readonly bubbleLines = new THREE.MeshBasicMaterial({ color: 0xd4efff, transparent: true, opacity: 0.4, depthWrite: false, fog: false, wireframe: true });
+  /** How big he is: smaller than 1 while he is tiny. */
+  private size = 1;
   /** The view opens up by this many degrees at full speed. */
   private widened = 0;
   private readonly outdoors = new THREE.Group();
@@ -110,6 +152,8 @@ export class Stage {
   private readonly meadow = new THREE.Group();
   private readonly sun = new THREE.DirectionalLight(0xffedd0, 2.7);
   private readonly daylight = new THREE.HemisphereLight(0xdcefff, 0xd99a66, 1.7);
+  /** Shines around him at night. Always there, because a new light makes the picture stutter. */
+  private readonly glow = new THREE.PointLight(0xffd9a0, 0, 75, 1.1);
   private readonly streaks: THREE.InstancedMesh;
   private readonly streakSpots: THREE.Vector3[] = [];
   private time = 0;
@@ -133,12 +177,14 @@ export class Stage {
     this.streaks.frustumCulled = false;
     for (let i = 0; i < STREAKS; i++) this.streakSpots.push(new THREE.Vector3(0, 0, 100));
 
-    this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group, this.eagle.root,
-      this.wave, ...this.rings, this.flock.group, this.streaks, this.weather.group);
+    this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group, ...Object.values(this.bosses).flat().map(({ root }) => root),
+      this.wave, this.sword, this.cut, this.bubble, ...this.rings, ...this.auras, this.glow, this.flock.group, this.streaks, this.weather.group);
     this.scene.add(
       this.outdoors, this.workshop.group, this.chicken.root, ...this.clones.map(({ root }) => root), this.particles.mesh,
       this.sun, this.sun.target, this.daylight,
     );
+    this.bubble.add(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 3), this.bubbleSkin), new THREE.Mesh(new THREE.IcosahedronGeometry(1.01, 1), this.bubbleLines));
+    this.bubble.visible = false;
     this.flock.group.visible = false;
     for (const { root } of this.clones) root.visible = false;
   }
@@ -189,13 +235,19 @@ export class Stage {
     this.stepBack = aspect < 1 ? Math.min(1.7, 0.72 / aspect) : 1;
   }
 
-  /** Draws what is in his way, and what he can collect. `fighting` while the eagle is after him. */
-  show(obstacles: readonly Obstacle[], pickups: readonly Pickup[], fighting = false, dt = 0): void {
+  /** Draws what is in his way, and what he can collect. `fighting` is the boss that is after him. */
+  show(obstacles: readonly Obstacle[], pickups: readonly Pickup[], fighting: { kind: Boss; count: number } | null = null, dt = 0, cobs: readonly Cob[] = []): void {
     this.obstacles.update(obstacles, this.at);
     this.hazards.update(obstacles, this.at, this.time);
     this.flyers.update(obstacles, this.at, this.time, this.hazards);
-    this.pickups.update(pickups, this.at, this.time);
-    this.eagle.update(obstacles, this.at, this.time, dt, fighting);
+    this.pickups.update(pickups, this.at, this.time, cobs);
+    for (const [kind, views] of Object.entries(this.bosses)) {
+      views.forEach((view, i) => view.update(obstacles, this.at, this.time, dt, fighting?.kind === kind && i < fighting.count));
+    }
+  }
+
+  hideBosses(): void {
+    for (const view of Object.values(this.bosses).flat()) view.hide();
   }
 
   /** Sends out a ring from him, into the canyon. */
@@ -204,10 +256,47 @@ export class Stage {
     this.wave.position.copy(this.chicken.root.position);
   }
 
+  /** He swings his sword, and the cut flies into the canyon. */
+  slash(): void {
+    this.slashAge = 0;
+  }
+
+  /** The bubble around him, for as many `seconds` as it still lasts. */
+  shield(seconds: number, most: number): void {
+    this.bubble.visible = seconds > 0;
+    if (seconds === 0) return;
+    this.bubble.position.copy(this.chicken.root.position);
+    const opening = Math.min(1, (most - seconds) * 5 + 0.2);
+    this.bubble.scale.setScalar(2 * opening * (1 + Math.sin(this.time * 4) * 0.02));
+    this.bubble.rotation.set(this.time * 0.3, this.time * 0.5, 0);
+    // Fades slowly in and out near the end.
+    const left = seconds > 2 ? 1 : 0.55 + Math.cos(seconds * 7) * 0.4;
+    this.bubbleSkin.opacity = 0.17 * left;
+    this.bubbleLines.opacity = 0.11 * left;
+  }
+
   /** Lights him up in the colour of the power he just got. */
   empower(color: number): void {
     this.powerAge = 0;
     for (const { material } of this.rings) material.color.setHex(color);
+  }
+
+  /** Shows which powers he has, and how big he is. `powers` holds the seconds left of each. */
+  power(powers?: Readonly<Record<Timed, number>>, size = 1): void {
+    this.size = size;
+    let shown = 0;
+    TIMED.forEach((power, i) => {
+      const aura = this.auras[i];
+      const left = powers?.[power] ?? 0;
+      aura.visible = left > 0;
+      if (left === 0) return;
+      aura.position.copy(this.chicken.root.position);
+      aura.rotation.set(Math.PI / 2 - 0.35 + Math.sin(this.time * 1.7 + i) * 0.2, Math.sin(this.time * 1.3 + i * 2) * 0.25, 0);
+      aura.scale.setScalar(2.1 + shown * 0.32);
+      // Fades slowly in and out near the end.
+      aura.material.opacity = left > 2 ? 0.75 : 0.4 + Math.cos(left * 7) * 0.3;
+      shown += 1;
+    });
   }
 
   /** Puts the clones beside him, on the `sides` that still have one. `share` runs from 0 (none) to 1 (fully there). */
@@ -270,6 +359,22 @@ export class Stage {
     this.wave.position.z = -this.waveAge * 55;
     this.wave.material.opacity = 1 - this.waveAge;
 
+    this.slashAge = Math.min(1, this.slashAge + dt * 1.9);
+    const swung = Math.min(1, this.slashAge * 2.4);
+    this.sword.visible = this.slashAge < 0.6;
+    this.sword.position.copy(this.chicken.root.position);
+    this.sword.position.z -= 1.5;
+    // From high on the right to low on the left.
+    this.sword.rotation.set(0, 0, -1.1 + (1 - (1 - swung) ** 3) * 3.4);
+    this.sword.scale.setScalar(2.6);
+    this.sword.material.opacity = Math.min(1, (0.6 - this.slashAge) * 6);
+    this.cut.visible = this.slashAge > 0.1 && this.slashAge < 1;
+    this.cut.position.copy(this.chicken.root.position);
+    this.cut.position.z -= 3 + this.slashAge * 75;
+    this.cut.rotation.z = 0.35;
+    this.cut.scale.setScalar(3.5 + this.slashAge * 14);
+    this.cut.material.opacity = Math.max(0, 1 - this.slashAge) ** 0.7;
+
     this.powerAge = Math.min(1, this.powerAge + dt * 1.5);
     this.rings.forEach((ring, i) => {
       // One after another, from his feet up, wider and wider.
@@ -283,14 +388,18 @@ export class Stage {
     });
     // He swells for a moment.
     const swell = CALM.matches || this.powerAge >= 0.5 ? 0 : Math.sin(this.powerAge * 2 * Math.PI) * 0.28;
-    this.chicken.root.scale.setScalar(1 + swell);
+    this.chicken.root.scale.setScalar((1 + swell) * this.size);
 
     if (this.workshop.group.visible) {
       this.workshop.update(dt, this.time);
     } else {
       this.scenery.update(this.at, dt, this.camera);
       this.weather.update(dt, this.conditions, wind * 44, this.camera.position, this.at);
-      this.scenery.gloom = this.conditions?.gloom ?? 0;
+      const night = this.conditions?.night ?? 0;
+      this.scenery.gloom = Math.max(this.conditions?.gloom ?? 0, night * 0.75);
+      this.glow.intensity = night * 14;
+      // Behind the camera, so it lights what he flies towards and doesn't shine in the water.
+      this.glow.position.copy(this.chicken.root.position).add(GLOW_OFFSET);
       this.sun.intensity = 2.7 * this.weather.sunlight;
       this.daylight.intensity = 1.7 * this.weather.daylight;
       this.meadow.position.z = this.at;
@@ -332,6 +441,7 @@ export class Stage {
   }
 }
 
+const GLOW_OFFSET = new THREE.Vector3(0, 4, 10);
 const streak = new THREE.Matrix4();
 /** Some players get dizzy from a changing view. */
 const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');

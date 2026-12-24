@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import type { Obstacle } from '../flight/course.ts';
+import { TUNING } from '../config.ts';
+import { type Obstacle, slideAt } from '../flight/course.ts';
 import { PUSH_SECONDS } from './obstacles.ts';
-import { ball, bendable, cone, hash, join, piece } from './shapes.ts';
+import { ball, bendable, clamp, cone, hash, join, piece, rod, smooth } from './shapes.ts';
 
 const glowing = (opacity: number, color = 0xd9c8ff, colors = false) => bendable(new THREE.MeshBasicMaterial({
   color: color, vertexColors: colors, transparent: opacity < 1, opacity, side: THREE.DoubleSide, depthWrite: opacity === 1,
@@ -31,7 +32,17 @@ const flame = () => join(
   piece(cone(0.26, 0.62, 6), 0xffd23c, { at: [0, 0.3, 0.2] }),
 );
 
-/** Fire and lightning. */
+/** A burst of water, one unit tall, standing on its base. */
+const burst = () => join(
+  piece(rod(0.72, 1.1, 1, 9), 0x4fb9dc, { at: [0, 0.5, 0] }),
+  ...[0, 1, 2, 3, 4].map((i) => piece(rod(0.12, 0.2, 0.9, 4), 0xe2fbff, { at: [Math.cos(i * 1.26) * 0.88, 0.45, Math.sin(i * 1.26) * 0.88], turn: [Math.sin(i * 1.26) * -0.02, 0, Math.cos(i * 1.26) * 0.02] })),
+);
+const foam = () => join(
+  piece(ball(0.8, 1), 0xffffff),
+  ...[0, 1, 2, 3, 4, 5].map((i) => piece(ball(0.42 + (i % 3) * 0.12, 1), i % 2 ? 0xd3f4fb : 0xffffff, { at: [Math.cos(i * 1.05) * 0.95, (i % 2) * 0.3 - 0.1, Math.sin(i * 1.05) * 0.95] })),
+);
+
+/** Fire, lightning and water. */
 export class Hazards {
   readonly group = new THREE.Group();
   private readonly flames: THREE.InstancedMesh;
@@ -39,7 +50,12 @@ export class Hazards {
   private readonly glows: THREE.InstancedMesh;
   private readonly beams: THREE.InstancedMesh;
   private readonly rings: THREE.InstancedMesh;
+  /** The rays of the aliens: the line that warns, and the ray itself. */
+  private readonly aims: THREE.InstancedMesh;
+  private readonly rays: THREE.InstancedMesh;
   private readonly ripples: THREE.InstancedMesh;
+  private readonly bursts: THREE.InstancedMesh;
+  private readonly foams: THREE.InstancedMesh;
 
   constructor() {
     const make = (shape: THREE.BufferGeometry, material: THREE.Material, count: number) => {
@@ -54,35 +70,43 @@ export class Hazards {
     this.glows = make(new THREE.CylinderGeometry(1, 1, 1, 10, 1, true), glowing(0.3, 0xb79cff), 48);
     this.beams = make(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true), glowing(0.8), 48);
     this.rings = make(new THREE.RingGeometry(0.7, 1, 20).rotateX(-Math.PI / 2), glowing(0.8), 48);
+    this.aims = make(new THREE.CylinderGeometry(1, 1, 1, 6, 1, true), glowing(0.85, 0x9dff6a), 32);
+    this.rays = make(new THREE.CylinderGeometry(1, 1.15, 1, 10, 1, true), glowing(0.72, 0x7dff4a), 32);
+    this.bursts = make(burst(), glowing(0.88, 0xffffff, true), 32);
+    this.foams = make(foam(), glowing(1, 0xffffff, true), 64);
     this.ripples = make(new THREE.RingGeometry(0.8, 1, 18).rotateX(-Math.PI / 2), glowing(0.85, 0xf2ffff), 120);
   }
 
   update(obstacles: readonly Obstacle[], at: number, time: number): void {
-    const meshes = [this.flames, ...this.bolts, this.glows, this.beams, this.rings, this.ripples];
+    const meshes = [this.flames, ...this.bolts, this.glows, this.beams, this.rings, this.aims, this.rays, this.ripples, this.bursts, this.foams];
     for (const mesh of meshes) mesh.count = 0;
 
     for (const obstacle of obstacles) {
       // Pushed lightning just goes out, and so does the fire on pushed trunks.
       if (obstacle.pushed !== undefined && obstacle.pushed > PUSH_SECONDS * 0.2) continue;
       const z = at - obstacle.at;
-      // Ripples spread where piranhas are about to jump.
+      const slid = slideAt(obstacle, -z);
+      // Ripples spread where piranhas and whales are about to jump.
       obstacle.flyers.forEach((flyer, n) => {
-        if (flyer.look !== 'piranha' || -z > 110 || z > 2) return;
+        if ((flyer.look !== 'piranha' && flyer.look !== 'whale') || -z > 110 || z > 2) return;
+        const wide = flyer.look === 'whale' ? 2.6 : 1;
         for (let i = 0; i < 2; i++) {
           const age = (time * 0.9 + i / 2 + n * 0.37) % 1;
           dummy.rotation.set(0, 0, 0);
           dummy.position.set(flyer.x, 0.14, z);
-          dummy.scale.set(0.3 + age * 1.5, 1, 0.3 + age * 1.5);
+          dummy.scale.set((0.3 + age * 1.5) * wide, 1, (0.3 + age * 1.5) * wide);
           this.place(this.ripples);
         }
       });
       obstacle.bars.forEach((bar, n) => {
+        if (bar.look === 'ray') this.ray(bar.ax, bar.r, z, obstacle.struck === true, time, n);
+        if (bar.look === 'geyser') this.geyser(bar.ax, bar.r, z, obstacle.struck === true, time, n);
         if (bar.look === 'bolt') this.bolt(bar.ax, bar.r, z, obstacle.struck === true, time, n);
         if (!bar.burning) return;
         for (let i = 0; i < 13; i++) {
           const along = (i + 0.5 + hash(i, n) * 0.6) / 13.6;
-          const x = bar.ax + (bar.bx - bar.ax) * along;
-          const y = bar.ay + (bar.by - bar.ay) * along + bar.r * 0.6;
+          const x = bar.ax + (bar.bx - bar.ax) * along + slid.x;
+          const y = bar.ay + (bar.by - bar.ay) * along + bar.r * 0.6 + slid.y;
           this.flame(x, y, z, 1.5 + hash(i, n + 5) * 1.1, time + i * 1.3);
         }
       });
@@ -97,6 +121,43 @@ export class Hazards {
     dummy.rotation.set(0, 0, Math.sin(time * 4) * 0.12 + lean);
     dummy.scale.set(tall * 0.8, tall * lick, tall * 0.8);
     this.place(this.flames);
+  }
+
+  /** Like lightning, but a steady green ray. */
+  private ray(x: number, r: number, z: number, struck: boolean, time: number, n: number): void {
+    dummy.rotation.set(0, 0, 0);
+    dummy.position.set(x, 0.12, z);
+    dummy.scale.setScalar(r * (struck ? 2.4 : 1.6 + Math.sin(time * 5 + n) * 0.3));
+    this.place(this.rings);
+    dummy.position.y = 17;
+    const wide = struck ? r * (0.95 + Math.sin(time * 9 + n) * 0.05) : 0.12;
+    dummy.scale.set(wide, 36, wide);
+    this.place(struck ? this.rays : this.aims);
+  }
+
+  /** The water boils first. Then it bursts, higher than he can fly. */
+  private geyser(x: number, r: number, z: number, struck: boolean, time: number, n: number): void {
+    dummy.rotation.set(0, 0, 0);
+    for (let i = 0; i < 2; i++) {
+      const age = (time * 1.4 + i / 2 + n * 0.37) % 1;
+      dummy.position.set(x, 0.14, z);
+      dummy.scale.set(r * (0.6 + age * 2.4), 1, r * (0.6 + age * 2.4));
+      this.place(this.ripples);
+    }
+    const up = struck ? smooth(clamp((TUNING.bosses.ahead + z) / 9, 0, 1), 0, 1) : 0;
+    const tall = up * 19 * (1 + Math.sin(time * 11 + n * 2) * 0.03);
+    dummy.rotation.y = time * 5 + n;
+    if (up > 0) {
+      dummy.position.set(x, -0.5, z);
+      dummy.scale.set(r * 0.95, tall + 0.5, r * 0.95);
+      this.place(this.bursts);
+      dummy.position.y = tall;
+      dummy.scale.setScalar(r * 1.35);
+      this.place(this.foams);
+    }
+    dummy.position.set(x, 0.1, z);
+    dummy.scale.setScalar(r * (up > 0 ? 1.3 : 0.55 + Math.sin(time * 9 + n) * 0.12));
+    this.place(this.foams);
   }
 
   /** Before it strikes there is a thin beam and a ring on the water. After, the bolt itself. */

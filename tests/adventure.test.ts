@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TUNING } from '../src/config.ts';
 import { autopilot } from '../src/flight/autopilot.ts';
-import { EAGLE_ATTACKS } from '../src/flight/course.ts';
+import { BOSS_NAMES } from '../src/flight/bosses.ts';
 import { FIRST_KIT, handlingOf } from '../src/flight/equipment.ts';
 import { Flight, type Happening } from '../src/flight/flight.ts';
 import { FIRST_LOOKS, PARTS, WARES, Wardrobe } from '../src/flight/looks.ts';
@@ -11,38 +11,38 @@ import { PLACES, placeAt, shareOf } from '../src/flight/places.ts';
 import { Weather } from '../src/flight/weather.ts';
 import { seeded, stepFairly } from './pilot.ts';
 
-test('the eagle comes at the right scores, and gives up after its last attack', () => {
+test('the first boss comes at 1,000 points, and is beaten after its last attack', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const flight = new Flight(FIRST_KIT, seeded(seed));
-    const came: number[] = [];
-    const won: number[] = [];
-    while (flight.at < 7_000) {
+    const { first } = TUNING.bosses;
+    let came = 0;
+    let won = 0;
+    while (won === 0) {
       stepFairly(flight);
       for (const { kind, note, points } of flight.news()) {
-        if (note === 'Giant eagle!') {
-          came.push(flight.points);
-          assert.equal(flight.eagle, EAGLE_ATTACKS);
+        if (flight.boss && note === BOSS_NAMES[flight.boss.kind].comes) {
+          came = flight.points;
+          assert.equal(flight.boss.left, TUNING.bosses.sets[flight.boss.kind]);
         }
         if (kind !== 'won') continue;
-        won.push(flight.points);
-        assert.equal(points, TUNING.points.eagle);
-        assert.equal(flight.eagle, null);
+        won++;
+        assert.equal(points, TUNING.points.boss[flight.beaten!] * flight.worth);
+        assert.equal(flight.boss, null);
       }
     }
-    assert.ok(came[0] >= TUNING.eagle.first && came[0] < TUNING.eagle.first + 1_200, `seed ${seed}: first at ${came[0]}`);
-    assert.ok(came.length >= 2 && came.length - won.length <= 1, `seed ${seed}: came ${came.length}, beaten ${won.length}`);
+    assert.ok(came >= first && came < first + 1_200, `seed ${seed}: at ${came}`);
   }
 });
 
 test('ramming the eagle with a firework ends the fight at once', () => {
   let rammed = 0;
-  for (let seed = 1; seed <= 6; seed++) {
+  for (let seed = 1; seed <= 30; seed++) {
     const flight = new Flight(FIRST_KIT, seeded(seed));
-    while (flight.at < 6_000 && rammed < seed) {
+    while (flight.at < 6_000 && rammed < 5) {
       stepFairly(flight);
       const next = flight.obstacles.find(({ at }) => at > flight.at);
       const bird = next?.flyers.find(({ look }) => look === 'eagle');
-      if (flight.eagle === null || !next?.eagle?.left || !bird || next.at - flight.at > 3) continue;
+      if (!flight.boss || !next?.boss?.left || !bird || next.at - flight.at > 3) continue;
       flight.news();
       flight.safe = 1;
       [flight.x, flight.y] = [Math.max(-9.9, Math.min(9.9, bird.x)), Math.max(1.7, Math.min(14.9, bird.y))];
@@ -50,8 +50,8 @@ test('ramming the eagle with a firework ends the fight at once', () => {
       while (flight.safe > 0) { flight.step(1 / 60, { x: 0, y: 0 }); news.push(...flight.news()); }
       if (!news.some(({ kind }) => kind === 'smash')) continue;
       assert.equal(news.filter(({ kind }) => kind === 'won').length, 1);
-      assert.equal(flight.eagle, null);
-      assert.ok(flight.obstacles.every((obstacle) => !obstacle.eagle || obstacle.passed));
+      assert.equal(flight.boss, null);
+      assert.ok(flight.obstacles.every((obstacle) => !obstacle.boss || obstacle.passed));
       rammed++;
     }
   }
@@ -147,14 +147,24 @@ test('damaged saves still give three missions and a working wardrobe', () => {
 test('coins buy looks once, and only if there are enough', () => {
   const wardrobe = new Wardrobe();
   assert.ok(PARTS.every((part) => WARES[part][0].price === 0 && wardrobe.has(part, WARES[part][0].id)));
-  wardrobe.coins = 100;
+  wardrobe.coins = 400;
   assert.equal(wardrobe.buy('hat', 'crown'), false);
   wardrobe.wear('hat', 'crown');
   assert.equal(wardrobe.looks.hat, 'none');
   assert.equal(wardrobe.buy('hat', 'straw'), true);
-  assert.equal(wardrobe.coins, 40);
+  assert.equal(wardrobe.coins, 100);
   assert.equal(wardrobe.looks.hat, 'straw');
   assert.equal(wardrobe.buy('hat', 'straw'), false);
-  assert.equal(wardrobe.coins, 40);
+  assert.equal(wardrobe.coins, 100);
   assert.deepEqual(new Wardrobe(JSON.parse(JSON.stringify(wardrobe.state))).state, wardrobe.state);
+});
+
+test('looks cost more and more, and the dearest take long to save for', () => {
+  for (const part of PARTS) {
+    const prices = WARES[part].map(({ price }) => price);
+    assert.deepEqual(prices, [...prices].sort((a, b) => a - b));
+    assert.ok(prices[1] >= 300 && prices.at(-1)! >= 10_000);
+    assert.equal(new Set(WARES[part].map(({ id }) => id)).size, WARES[part].length);
+    if (part !== 'hat') assert.ok(WARES[part].every(({ colors, pattern }) => colors.length >= (pattern ? 3 : 2)));
+  }
 });

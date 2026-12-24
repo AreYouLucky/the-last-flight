@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { before, beforeEach, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { TUNING } from '../src/config.ts';
+import { STAGES, TUNING } from '../src/config.ts';
 import { cleanName } from '../src/board.ts';
 import { EQUIPMENT, SLOTS } from '../src/flight/equipment.ts';
 import { openDatabase } from '../supabase/local.ts';
@@ -50,7 +50,10 @@ test('flights saved before there were points keep their place', async () => {
   await old.exec(await read('20261224000000_leaderboard.sql'));
   await old.query(`select public.submit_flight('${ANA}', 'Ana', 700, 30, 'canvas', 'clockwork', 'feathers', 'goggles')`);
   await old.exec(await read('20261224120000_points.sql'));
-  assert.deepEqual((await old.query('select name, points, metres from public.flights')).rows, [{ name: 'Ana', points: 700, metres: 700 }]);
+  const saved = [{ name: 'Ana', points: 700, metres: 700 }];
+  assert.deepEqual((await old.query('select name, points, metres from public.flights')).rows, saved);
+  await old.exec(await read('20261225000000_stages.sql'));
+  assert.deepEqual((await old.query('select name, points, metres from public.flights')).rows, saved);
 });
 
 test('visitors cannot write to the table or read the secret player ids', async () => {
@@ -73,6 +76,8 @@ test('impossible flights and bad names are refused', async () => {
   await assert.rejects(submit(ANA, 'Ana', 0, 20), /impossible_flight/);
   // More points than there are coins for, or fewer than the distance.
   await assert.rejects(submit(ANA, 'Ana', 9000, 60, 'canvas', 1000), /impossible_flight/);
+  assert.equal(await submit(BEN, 'Ben', 30_000, 130, 'canvas', 7000), 1, 'a great flight through every stage');
+  await db.exec('reset role; truncate public.flights; set role anon;');
   await assert.rejects(submit(ANA, 'Ana', 500, 60, 'canvas', 1000), /impossible_flight/);
   await assert.rejects(submit(ANA, 'Ana', 500, 20, 'rocket'), /check constraint/);
   for (const name of ['', 'A', ' ', 'x'.repeat(17), '<b>hi</b>', '-Ana', null]) {
@@ -103,6 +108,6 @@ test('the database knows every item, and no equipment beats its speed limit', as
     );
     for (const item of EQUIPMENT[slot]) assert.match(rows[0].rule, new RegExp(`'${item.id}'`));
   }
-  const fastest = SLOTS.reduce<number>((speed, slot) => speed * Math.max(...EQUIPMENT[slot].map((item) => item.effects.speed ?? 1)), TUNING.difficulty.speed.end * TUNING.firework.speed);
-  assert.ok(fastest <= 82, `the fastest kit flies ${fastest} m/s`);
+  const fastest = SLOTS.reduce<number>((speed, slot) => speed * Math.max(...EQUIPMENT[slot].map((item) => item.effects.speed ?? 1)), TUNING.difficulty.speed.end * TUNING.firework.speed * Math.max(...STAGES.map((stage) => stage.speed * stage.fastest)));
+  assert.ok(fastest <= 130, `the fastest kit flies ${fastest} m/s`);
 });

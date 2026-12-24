@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CLIFF_HEIGHT, STANDING_HEIGHT, TAKE_OFF, TUNING } from './config.ts';
+import type { Obstacle } from './flight/course.ts';
 import type { EffectName } from './sound/effects.ts';
 import { BANG, DUST, FEATHERS, GLITTER, SPARKS } from './world/particles.ts';
 import { clamp, lerp, smooth } from './world/shapes.ts';
@@ -39,7 +40,9 @@ export function standAtCliff(stage: Stage): void {
   stage.showClones(0, 0);
   stage.flock.group.visible = false;
   stage.flock.join(false);
-  stage.eagle.hide();
+  stage.hideBosses();
+  stage.power();
+  stage.shield(0, 1);
   stage.particles.clear();
   chicken.reset();
   chicken.equipped = true;
@@ -63,7 +66,7 @@ export class Story {
     this.stage = stage;
     this.play = play;
     this.shots = script === 'beginning'
-      ? [this.wish(), this.fall(), this.plan(), this.build(), this.edge()]
+      ? [this.wish(), this.fall(), this.plan(), this.build(), this.danger(), this.edge()]
       : [this.meet(), this.beside(), this.lead()];
     this.next();
   }
@@ -208,13 +211,59 @@ export class Story {
     return this.workbench('Wood for bones. Canvas for feathers. Brass gears to make them beat.', 5.6, 0.45, 1, true);
   }
 
+  /** What waits for him in the canyon. Three short looks at it. */
+  private danger(): Shot {
+    const { stage } = this;
+    const [DRAGON, POSEIDON, seconds] = [2.3, 5, 8];
+    const jump = (at: number, xs: number[]): Obstacle => ({
+      at, path: { x: 0, y: 8 }, bars: [], pickups: [], goblins: [], strikes: 0,
+      flyers: xs.map((x, i) => ({
+        look: 'piranha', r: 0.6, x, y: 4.5 + ((i * 7) % 5) * 0.9, weaveX: 0, weaveY: 0, often: 0, starts: TUNING.strike.piranhas,
+      })),
+    });
+    const shoal = [jump(330, [-5, -2.4, 0.4, 3.1, 5.6]), jump(338, [-3.7, -0.9, 1.8, 4.6])];
+    return {
+      caption: 'But deep in the canyon, dangers lay ahead.',
+      seconds,
+      start: () => {
+        this.outside(true);
+        // He isn't here yet.
+        stage.chicken.root.position.set(0, 8, 60);
+      },
+      play: (t, was) => {
+        const boss = t < DRAGON ? null : t < POSEIDON ? 'dragon' : 'poseidon';
+        const since = (moment: number) => was < moment && t >= moment;
+        stage.at = 300 + t * 9;
+        if (since(DRAGON) || since(POSEIDON)) stage.hideBosses();
+        // Poseidon stands in the river.
+        const spot: Obstacle = { at: stage.at + 90, path: { x: 0, y: 8 }, bars: [], flyers: [], pickups: [], goblins: [], strikes: 0, boss: { kind: 'poseidon', left: 1, from: [{ x: 0, y: 5.8 }] } };
+        stage.show(boss === 'poseidon' ? [spot] : boss ? [] : shoal, [], boss && { kind: boss, count: 1 }, t - was);
+        if (since(0.5) || since(1.4)) this.play('splash');
+        if (since(DRAGON + 0.3)) this.play('roar');
+        if (since(POSEIDON + 0.2)) this.play('surge');
+        if (since(POSEIDON + 1.4)) stage.weather.flashNow(0.7);
+        if (!boss) {
+          from.set(-3, 3.6, 2);
+          target.set(0.6, 4.6, -14);
+        } else if (boss === 'dragon') {
+          from.set(lerp(-9, -6, t / seconds), 7, -30);
+          target.set(0, 11.5, -52);
+        } else {
+          from.set(lerp(3, 7, t / seconds), 3.2, -34);
+          target.set(0, 7.5, -52);
+        }
+        stage.look(from, target, Math.sqrt(stage.stepBack));
+      },
+    };
+  }
+
   private edge(): Shot {
     const { stage } = this;
     const { chicken } = stage;
     const { behind, above } = TUNING.camera;
     const seconds = 6;
     return {
-      caption: 'There was only one way to test them.',
+      caption: 'He had no idea. He only wanted to fly.',
       seconds,
       start: () => this.outside(true),
       play: (t) => {
@@ -249,6 +298,7 @@ export class Story {
         stage.conditions = undefined;
         stage.show([], []);
         stage.showClones(0, 0);
+        stage.power();
         chicken.reset();
         chicken.equipped = true;
         chicken.rockets.visible = false;

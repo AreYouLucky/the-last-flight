@@ -14,6 +14,7 @@ const MISSIONS = 'chicken-3d.missions';
 const HOME = 'chicken-3d.been-home';
 const MUSIC = 'chicken-3d.music';
 const SOUND = 'chicken-3d.sound';
+const VOLUMES = 'chicken-3d.volumes';
 const STEERING = 'chicken-3d.steering';
 const SENSITIVITY = 'chicken-3d.sensitivity';
 const STEERED = 'chicken-3d.steered-by';
@@ -57,6 +58,19 @@ export function loadBest(): number {
 export const saveBest = (points: number) => write(BEST, String(points));
 export const soundOn = () => read(SOUND) !== 'off';
 export const saveSound = (on: boolean) => write(SOUND, on ? 'on' : 'off');
+/** How loud everything is, and the music and the effects in it: from 0 to 10. */
+export type Volumes = Record<'all' | 'music' | 'effects', number>;
+export const LOUDEST = 10;
+export function loadVolumes(): Volumes {
+  const saved = readJson(VOLUMES) as Partial<Volumes> | null;
+  const read = (name: keyof Volumes) => {
+    const volume = saved?.[name];
+    return Number.isInteger(volume) && volume! >= 0 && volume! <= LOUDEST ? volume! : LOUDEST;
+  };
+  // Silence is saved on its own, so the volume is still there when the sound comes back.
+  return { all: Math.max(1, read('all')), music: read('music'), effects: read('effects') };
+}
+export const saveVolumes = (volumes: Volumes) => write(VOLUMES, JSON.stringify(volumes));
 /** How this player steers, or null if they never chose. */
 export const loadSteering = (): Steering | null => STEERINGS.find(({ id }) => id === read(STEERING))?.id ?? null;
 export const saveSteering = (steering: Steering) => write(STEERING, steering);

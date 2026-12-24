@@ -1,4 +1,4 @@
-import { TUNING } from '../config.ts';
+import { type Stage, TUNING } from '../config.ts';
 
 type Random = () => number;
 
@@ -7,8 +7,26 @@ interface Point {
   y: number;
 }
 
-/** The powers that come in eggs. */
-export type Power = 'push' | 'clone' | 'rebirth';
+/** The powers that last for some seconds, and only do something good. */
+export const TIMED = ['slow', 'magnet', 'golden', 'tiny', 'corn', 'lantern'] as const;
+export type Timed = (typeof TIMED)[number];
+/** What he carries until the player presses its button. */
+export const CARRIED = ['sword', 'shield'] as const;
+export type Carried = (typeof CARRIED)[number];
+export const POWERS = ['push', 'clone', 'rebirth', ...CARRIED, ...TIMED] as const;
+export type Power = (typeof POWERS)[number];
+
+export const isTimed = (kind: string): kind is Timed => (TIMED as readonly string[]).includes(kind);
+export const isCarried = (kind: string): kind is Carried => (CARRIED as readonly string[]).includes(kind);
+export const isPower = (kind: string): kind is Power => (POWERS as readonly string[]).includes(kind);
+
+/** Picks a power. `roll` runs from 0 to 1. */
+function powerFor(roll: number, dark: boolean): Power {
+  const { powerShares } = TUNING;
+  const choices = POWERS.filter((power) => power !== 'lantern' || dark);
+  let left = roll * choices.reduce((sum, power) => sum + powerShares[power], 0);
+  return choices.find((power) => (left -= powerShares[power]) < 0) ?? 'push';
+}
 
 /** Something good in the air: fly through it to take it. */
 export interface Pickup extends Point {
@@ -19,7 +37,7 @@ export interface Pickup extends Point {
 }
 
 /** How close he has to come. Generous, so a near miss still counts. */
-export const PICKUP_REACH = { coin: 1.5, firework: 1.7, gush: 2.4, push: 1.7, clone: 1.7, rebirth: 1.7 } as const;
+export const reachFor = (kind: Pickup['kind']): number => (kind === 'coin' ? 1.5 : kind === 'gush' ? 2.4 : 1.7);
 
 const { bounds, pickups } = TUNING;
 /** Pickups keep this far from the obstacles before and after them. */
@@ -27,8 +45,11 @@ const ROOM = 9;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-/** Fills the space between two obstacles, given the way through each of them. */
-export function pickupsBetween(from: Point & { at: number }, to: Point & { at: number }, random: Random): Pickup[] {
+/**
+ * Fills the space between two obstacles, given the way through each of them. The stage
+ * decides how often fireworks and powers turn up.
+ */
+export function pickupsBetween(from: Point & { at: number }, to: Point & { at: number }, random: Random, { rescues, dark }: Stage): Pickup[] {
   /** A point on the way from one opening to the next. `t` runs from 0 to 1. */
   const along = (t: number, aside: Point): Point & { at: number } => {
     const eased = t * t * (3 - 2 * t);
@@ -52,12 +73,10 @@ export function pickupsBetween(from: Point & { at: number }, to: Point & { at: n
       return { kind: 'coin', to: target, ...along(t, { x: bulge.x * out, y: bulge.y * out }) };
     });
   }
-  if (roll > 1 - pickups.eggs) {
-    const which = random();
-    const kind = which < pickups.push ? 'push' : which < pickups.push + pickups.clone ? 'clone' : 'rebirth';
-    return [{ kind, to: target, ...along(0.5, aside(2.5)) }];
+  if (roll > 1 - pickups.eggs * rescues) {
+    return [{ kind: powerFor(random(), dark > 0), to: target, ...along(0.5, aside(2.5)) }];
   }
-  if (roll < pickups.coins + pickups.fireworks) return [{ kind: 'firework', to: target, ...along(0.5, aside(3)) }];
-  if (roll < pickups.coins + pickups.fireworks + pickups.gushes) return [{ kind: 'gush', to: target, ...along(0.2, aside(2.5)) }];
+  if (roll < pickups.coins + pickups.fireworks * rescues) return [{ kind: 'firework', to: target, ...along(0.5, aside(3)) }];
+  if (roll >= pickups.coins + pickups.fireworks && roll < pickups.coins + pickups.fireworks + pickups.gushes) return [{ kind: 'gush', to: target, ...along(0.2, aside(2.5)) }];
   return [];
 }

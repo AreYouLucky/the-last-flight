@@ -22,7 +22,8 @@ title screen.
 1. A chicken watches birds cross the sky and wishes he could fly.
 2. He runs, flaps and falls on his face.
 3. In his workshop he builds wings out of wood, canvas and brass gears.
-4. He stands at the edge of the cliff and opens them.
+4. Deep in the canyon, dangers wait: piranhas, a dragon, Poseidon.
+5. He has no idea. He stands at the edge of the cliff and opens his wings.
 
 Every flight is his "last flight", until he goes back and builds better wings.
 
@@ -37,7 +38,8 @@ title screen.
 | --- | --- | --- | --- |
 | Steer left, right, up, down and diagonally | Slide a finger anywhere to lead him. Or a joystick, tilting the phone, or round direction buttons, chosen under Steering | Arrow keys, W A S D or round buttons | Yes |
 | Light a firework | Firework button | Space or Enter | Yes |
-| Pause | Button at the top right | P or Escape | Yes |
+| Use a sword or a shield | Its button, there when he carries one | Q and E | Yes |
+| Pause: resume, settings, volume, full screen or stop | Button at the top right | P or Escape | Yes |
 
 With Swipe he goes where the finger leads him: 18 pixels for each metre. He stops when it
 stops, and holds his height and place when it lifts. Wind still blows him aside, a gush
@@ -63,6 +65,9 @@ on after a countdown from three. Stopping from the pause screen keeps the points
 One endless flight. It gets faster and the gaps get tighter. The score is points:
 one for each metre, plus what he collects and smashes.
 
+He starts with **two hearts**. A hit costs one, and then nothing can hurt him for 2.5 seconds. With
+none left he crashes. A rebirth egg adds a heart, up to five. Clones go before hearts.
+
 The place changes every 700 metres: **canyon, forest, cave, snowy mountain**, then the
 canyon again. Each has its own land, light, air and river, and rocks and trunks take on its colours.
 There is no weather in the cave, but he sees a little less far.
@@ -86,12 +91,39 @@ A **close call**, passing something with less than 60 cm to spare, is worth 15 p
 
 There is always a way through that the steering can reach.
 
-### The giant eagle
+### Stages
 
-It comes at about 1,500 points, and again 2,500 points after each visit. It flies ahead of him and makes
-seven attacks: feathers thrown like daggers, and swoops aimed at where he just was. A
-firework hangs in the air before the first swoop. Surviving all seven, or smashing into the
-eagle with a firework, is worth 300 points.
+From 3,000 points on, the flight itself changes. Each stage keeps what the one before it does:
+
+| Score | Stage | What changes | Points |
+| --- | --- | --- | --- |
+| 3,000 | Danger zone | Faster, with smaller gaps, less time between them and half as many fireworks and eggs | ×1.5 |
+| 7,500 | Moving gaps | Many rocks and trunks slide while he flies towards them. They rest just before he gets there | ×1.5 |
+| 10,000 | Night flight | Dark, with a glow around him and more lightning. A lamp helps | ×2 |
+| 15,000 | Nightmare | A red night, two eagles at once, three dangers in one place, and he keeps getting faster | ×2 |
+
+The points count for everything, the distance too. In wind that is strong for what he
+wears, the gaps are wider again. All of it can be tuned in `STAGES` in `src/config.ts`.
+
+### Bosses
+
+The first one comes at 1,000 points. They come in a random order: each turns up once
+before any comes again, and never the same one twice in a row. The next one
+comes 900 to 2,200 points after the last has gone, or as much longer as points are worth more. They fly ahead of him,
+and every attack leaves a way through. A firework hangs in the air early in each fight.
+
+| Boss | Attacks | How it ends | Points |
+| --- | --- | --- | --- |
+| Giant eagle | Seven: feathers like daggers, and swoops aimed at where he just was. Smashing into it with a firework ends the fight at once. In the nightmare two come together | It gives up | 300, for two 600 |
+| Dragon | Five times eight fires at once | An avalanche buries it | 400 |
+| Medusa | Five volleys of snakes. Each time her look turns him to stone for 0.2 seconds | She is pulled back to hell | 400 |
+| Alien invasion | Three saucers, five attacks: shots, and rays that burn the river | They flee | 400 |
+| Yeti | Throws yetimites, its young, five times | Its ice tips over | 350 |
+| Zeus | Five times, at random: lightning that strikes the river, or bolts he throws | His own lightning hits him | 450 |
+| Poseidon | Five times, in turn: whales of water leap out of the river, or the water bursts. Ripples show where | A giant whale swallows him | 450 |
+| Raft nomads | Throw five nets at once to catch him, five times | Their raft falls apart | 350 |
+
+In later stages these points are multiplied too. It can all be tuned in `bosses` in `src/config.ts`.
 
 ## In the air
 
@@ -102,7 +134,15 @@ eagle with a firework, is worth 300 points.
 | Firework | He starts with one and can carry three. Lit, it makes him much faster for 2.2 seconds, and he smashes through everything while the sparks last | 25 for each smash |
 | Blue egg with a ring | **Push all**: shoves away everything in the next 150 metres | 10 for each |
 | Purple pair of eggs | **Clone**: two see-through clones fly beside him for 12 seconds. They collect things too. If he crashes he becomes one of them, so two clones are two more chances until they leave | |
-| Red egg with wings | **Rebirth**: he carries it until he crashes, then flies on, safe for 2.5 seconds. One at a time | |
+| Red egg with wings | **Rebirth**: one more heart, up to five | |
+| Sword | He carries up to two. The button, or Q, slices everything in the next 200 metres in half | 10 for each |
+| Shield | He carries up to two. The button, or E, protects him for 8 seconds, and what he hits breaks | 25 for each smash |
+| Slow-motion egg | Everything but the steering slows down for 4 seconds | |
+| Magnet egg | Pulls in everything within 26 metres for 10 seconds | |
+| Golden egg | Double points for 10 seconds | |
+| Tiny egg | Half his size for 8 seconds, so he fits through more | |
+| Corn egg | **Corn cannon**: shoots down animals, snakes and yetimites by itself for 8 seconds | 10 for each |
+| Lantern egg | Lights up the night for 12 seconds. Only in the dark stages | |
 
 ## Missions
 
@@ -115,7 +155,8 @@ points, so the leaderboard stays fair.
 ## Shop
 
 Coins he collects are kept, and buy **looks**: hats, feather colours and
-firework trails, for 60 to 600 coins. Everything can be tried on first. Looks never change how he flies, and all equipment
+firework trails, for 300 to 15,000 coins. A good flight brings about 100, so the dearest
+take a lot of flying. Some feathers have a pattern: spots, stripes, lava, stars or a rainbow. Everything can be tried on first. Looks never change how he flies, and all equipment
 stays free. Missions, coins and looks are saved in the browser only.
 
 ## Sound
@@ -138,6 +179,11 @@ has closed, so its tracks come from a copy on the Internet Archive.
 | `tracks/energizing.mp3` | Energizing, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
 | `tracks/neptunian-princess.mp3` | Neptunian Princess, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
 | `tracks/parhelion.mp3` | Parhelion, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
+| `tracks/bamboo-blitz.mp3` | [Bamboo Blitz](https://opengameart.org/content/bamboo-blitz) by Tsorthan Grove |
+| `tracks/treasure-hunter.mp3` | [Treasure Hunter](https://opengameart.org/content/treasure-hunter) by TAD |
+| `tracks/chase.mp3` | [Chase!](https://opengameart.org/content/chase) by Wolfgang_ |
+| `tracks/epic-boss.mp3` | Epic Boss Battle, from [Boss Battle Music](https://opengameart.org/content/boss-battle-music) by Juhani Junkala |
+| `tracks/determined-pursuit.mp3` | [Determined Pursuit](https://opengameart.org/content/determined-pursuit-epic-orchestra-loop) by Emma_MA |
 | `coin.wav` | [Coin Drop](https://opengameart.org/content/coin-drop) by Vinrax |
 | `coins.wav` | [Purchasing Sound Effect](https://opengameart.org/content/purchasing-sound-effect) by Spring Spring |
 | `hen.wav` | Six clucks and four squawks cut from the MP3 of [Chicken Alarm Call](https://freesound.org/people/Rudmer_Rotteveel/sounds/316921/) by Rudmer_Rotteveel |
@@ -148,6 +194,11 @@ take-off. On the Music screen the player can pick one track to keep instead. Eac
 loop, and is only downloaded when it is its turn. The list, the loops and the names are in
 `tracks.ts`.
 
+From the danger zone on, war drums join the music, louder in each stage. The game makes them itself
+(`drums.ts`) to fit the beat of the track, which is measured in `tracks.ts`. Tracks without a
+steady beat, or with strong drums of their own, stay without. While a boss attacks, Epic Boss Battle or
+Determined Pursuit plays instead, in turn. Then the music of the flight comes back.
+
 The music is low and muffled on the menus, opens up in flight, and sinks away after a
 crash. A coin is a recording with the ring of metal added, higher for each coin in a
 row. Every power has rising notes, then a sound of its own. These and the other
@@ -156,8 +207,8 @@ sound effects are made by the game itself, in `effects.ts`.
 The chicken's clucks and squawks are a real hen (`hen.ts`), mixed in a new order and pitch each
 time. The game makes only his crowing itself (`call` in `synth.ts`), and his whole voice until
 the recording has loaded. He clucks to himself on the menus and
-in flight, squawks as he takes off, panics when the eagle comes, cries out when he
-crashes, and crows for a new best, a beaten eagle, a rebirth and the ending.
+in flight, squawks as he takes off, panics when a boss comes, cries out when he
+crashes, and crows for a new best, a beaten boss and the ending.
 
 ## Equipment
 
@@ -220,7 +271,7 @@ For now one hit ends the flight and the wings fly apart. Later the wings take
 2. **Workshop, weather and leaderboard.** Built. The leaderboard needs its Supabase
    project before others can use it.
 3. **Coins, fireworks, power-ups, birds and bats.** Built.
-4. **Missions, pause, the eagle, four places, the shop and the ending.** Built.
+4. **Missions, pause, the bosses, four places, the shop and the ending.** Built.
 5. **Wing damage**, and a more detailed chicken made in Blender if the
    one drawn by code is not enough.
 6. **Launch.** Web first, then Android and iOS.

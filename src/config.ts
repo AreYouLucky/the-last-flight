@@ -52,10 +52,21 @@ export const TUNING = {
   pairs: { start: 0.25, end: 0.7 },
 
   /**
-   * The giant eagle comes at the score `first`, and again every `every` points. It flies `ahead`
+   * The first boss comes at the score `first`, the others between `least` and `most` points
+   * after the one before has gone. In later stages that is times what points are
+   * worth. A boss makes so many `sets` of attacks, from `ahead`
    * metres in front of him, throws feathers and swoops at him.
    */
-  eagle: { first: 1500, every: 2500, ahead: 52 },
+  bosses: {
+    first: 1000,
+    rest: { least: 900, most: 2200 },
+    ahead: 52,
+    sets: { eagle: 7, dragon: 5, medusa: 5, aliens: 5, yeti: 5, zeus: 5, poseidon: 5, nomads: 5 },
+    /** How many metres before he gets there the whales leap out of the water. */
+    leap: 30,
+    /** How long Medusa turns him to stone. */
+    freeze: 0.2,
+  },
 
   /** A new place every so many metres. Each one blends into the next. */
   places: { metres: 700, blend: 90 },
@@ -72,15 +83,14 @@ export const TUNING = {
     coinsInTrail: 5,
     fireworks: 0.13,
     gushes: 0.14,
-    /** An egg with a power inside, and how often it is each kind. */
-    eggs: 0.12,
-    push: 0.4,
-    clone: 0.35,
-    rebirth: 0.25,
+    /** A power. */
+    eggs: 0.19,
   },
+  /** How often a power is each kind, compared with the others. The lantern only comes at night. */
+  powerShares: { push: 6.6, clone: 6, rebirth: 4.6, slow: 2.4, magnet: 2.2, golden: 1.8, tiny: 2.4, corn: 2.4, sword: 3, shield: 3, lantern: 4 },
 
   /** On top of one point for every metre. */
-  points: { coin: 10, gush: 20, smash: 25, push: 10, close: 15, eagle: 300, home: 500 },
+  points: { coin: 10, gush: 20, smash: 25, push: 10, slice: 10, corn: 10, close: 15, home: 500, boss: { eagle: 300, dragon: 400, medusa: 400, aliens: 400, yeti: 350, zeus: 450, poseidon: 450, nomads: 350 } },
   /** Coins are worth this many times more in wild weather: storm, sandstorm and snow. */
   wildCoins: 2,
   /** Passing an obstacle with less than this much room to spare is a close call. In metres. */
@@ -109,8 +119,26 @@ export const TUNING = {
    */
   clone: { seconds: 12, aside: 3.2, safe: 1.2 },
 
-  /** After a rebirth nothing can hurt him for a moment. */
-  rebirth: { safe: 2.5 },
+  /** He carries these until he uses them, at most so many of each. The sword slices everything this many metres ahead. */
+  sword: { most: 2, metres: 200 },
+  /** Nothing can hurt him for so many seconds, and what he hits breaks. */
+  shield: { most: 2, seconds: 8 },
+
+  /** He starts with `first` hearts. A hit costs one, and then nothing can hurt him for `safe` seconds. A rebirth adds one, up to `most`. */
+  hearts: { first: 2, most: 5, safe: 2.5 },
+
+  /** Everything around him slows down to this share of its speed. He steers as fast as ever. */
+  slow: { seconds: 4, speed: 0.55 },
+  /** Pulls in coins from this many metres ahead. */
+  magnet: { seconds: 10, metres: 26 },
+  /** Everything is worth this many times more points, on top of the stage. */
+  golden: { seconds: 10, worth: 2 },
+  /** He shrinks to this share of his size, and takes `growing` seconds to grow back at the end. */
+  tiny: { seconds: 8, size: 0.5, growing: 0.6 },
+  /** Shoots at animals up to so many metres ahead, once `every` so many seconds. A cob takes `flies` seconds to hit. */
+  corn: { seconds: 8, metres: 85, every: 0.2, flies: 0.22 },
+  /** Lights up the canyon at night. */
+  lantern: { seconds: 12 },
 
   /** Size of the ball around his body that counts as a hit. Wing tips never count. */
   hitRadius: 0.65,
@@ -126,6 +154,54 @@ export const TUNING = {
     follow: 7,
   },
 } as const;
+
+/** One part of the flight. It starts at a score, and lasts until the next one. */
+export interface Stage {
+  /** The score it starts at. */
+  from: number;
+  /** What to call out. */
+  name: string;
+  /** Everything is worth this many times more points, distance too. */
+  worth: number;
+  /** Times the normal speed, free space and seconds between obstacles. */
+  speed: number;
+  clearance: number;
+  seconds: number;
+  /** He gets this much faster every 1,000 metres, until he flies `fastest` times as fast. */
+  faster: number;
+  fastest: number;
+  /** Like `course.reach`: how far he may have to steer. Keep it under about 0.8. */
+  reach: number;
+  /** How often fireworks and eggs turn up, compared with the start. */
+  rescues: number;
+  /** The least chance of two dangers in one place, and the chance that those get a third. */
+  pairs: number;
+  triples: number;
+  /** The chance that rocks and trunks slide while he flies towards them. */
+  slides: number;
+  /** The chance of lightning, on top of its normal turn. */
+  bolts: number;
+  eagles: 1 | 2;
+  /** How dark it is, and how red the dark is, from 0 to 1. */
+  dark: number;
+  dread: number;
+}
+
+const START: Stage = {
+  from: 0, name: '', worth: 1, speed: 1, clearance: 1, seconds: 1, faster: 0, fastest: 1, reach: TUNING.course.reach,
+  rescues: 1, pairs: 0, triples: 0, slides: 0, bolts: 0, eagles: 1, dark: 0, dread: 0,
+};
+const DANGER: Stage = {
+  ...START, from: 3000, name: 'Danger zone!', worth: 1.5, speed: 1.15, clearance: 0.86, seconds: 0.8, reach: 0.7, rescues: 0.5, pairs: 0.5,
+};
+const MOVING: Stage = { ...DANGER, from: 7500, name: 'Moving gaps!', speed: 1.18, seconds: 0.79, reach: 0.72, slides: 0.65 };
+const NIGHT: Stage = { ...MOVING, from: 10000, name: 'Night flight!', worth: 2, rescues: 0.4, slides: 0.5, bolts: 0.2, dark: 1 };
+const NIGHTMARE: Stage = {
+  ...NIGHT, from: 15000, name: 'Nightmare!', speed: 1.22, clearance: 0.84, seconds: 0.77, faster: 0.06, fastest: 1.3,
+  reach: 0.72, rescues: 0.3, pairs: 0.8, triples: 0.5, slides: 0.7, eagles: 2, dread: 1,
+};
+/** The stages of a flight, in order. Each takes over what the one before it does. */
+export const STAGES: readonly Stage[] = [START, DANGER, MOVING, NIGHT, NIGHTMARE];
 
 /** Height of the cliff he jumps from. */
 export const CLIFF_HEIGHT = 12;

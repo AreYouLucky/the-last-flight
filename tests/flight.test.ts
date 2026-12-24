@@ -4,13 +4,15 @@ import { TUNING } from '../src/config.ts';
 import { CANVAS_COLORS, FIRST_KIT, type Kit, handlingOf, readKit, scoresOf } from '../src/flight/equipment.ts';
 import { type Sky, Weather } from '../src/flight/weather.ts';
 import { autopilot } from '../src/flight/autopilot.ts';
-import { Course, clearanceAt, distanceToBar, flyerAt, speedAt } from '../src/flight/course.ts';
+import { Course, distanceToBar, flyerAt } from '../src/flight/course.ts';
+import { Pace } from '../src/flight/stages.ts';
 import { Flight } from '../src/flight/flight.ts';
 import { everyKit, seeded, stepFairly } from './pilot.ts';
 
 test('every obstacle leaves the promised space around its way through', () => {
   for (let seed = 1; seed <= 60; seed++) {
     const course = new Course(handlingOf(FIRST_KIT), seeded(seed));
+    const clearanceAt = (at: number) => course.pace.clearanceAt(at);
     for (let i = 0; i < 400; i++) {
       const { at, path, bars, flyers } = course.next();
       assert.ok(bars.length + flyers.length > 0, `seed ${seed}, obstacle ${i} is empty`);
@@ -32,9 +34,10 @@ test('every obstacle leaves the promised space around its way through', () => {
 
 test('flying gets faster and tighter, up to a limit', () => {
   const { speed, clearance } = TUNING.difficulty;
+  const pace = new Pace();
   for (let at = 0; at < 20_000; at += 500) {
-    assert.ok(speedAt(at + 500) > speedAt(at) && speedAt(at) <= speed.end);
-    assert.ok(clearanceAt(at + 500) < clearanceAt(at) && clearanceAt(at) >= clearance.end);
+    assert.ok(pace.speedAt(at + 500) > pace.speedAt(at) && pace.speedAt(at) <= speed.end);
+    assert.ok(pace.clearanceAt(at + 500) < pace.clearanceAt(at) && pace.clearanceAt(at) >= clearance.end);
   }
 });
 
@@ -43,12 +46,12 @@ test('every flyer and pickup turns up, but no flyers at the start', () => {
   for (let seed = 1; seed <= 20; seed++) {
     const course = new Course(handlingOf(FIRST_KIT), seeded(seed));
     let before = 0;
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 230; i++) {
       const { at, bars, flyers, pickups } = course.next();
       if (at < TUNING.joins.crows) assert.equal(flyers.length, 0);
       for (const { look, burning } of bars) {
         if (look === 'bolt') assert.ok(at >= TUNING.joins.lightning);
-        if (look === 'bolt' || burning) seen.add(burning ? 'burning log' : look);
+        if (look === 'bolt' || look === 'ray' || look === 'geyser' || burning) seen.add(burning ? 'burning log' : look);
       }
       if (flyers.length > 0) assert.ok(flyers.length >= 3, `only ${flyers.length} flyers`);
       for (const { look } of flyers) seen.add(look);
@@ -60,7 +63,10 @@ test('every flyer and pickup turns up, but no flyers at the start', () => {
       before = at;
     }
   }
-  assert.deepEqual([...seen].sort(), ['arrow', 'bat', 'bird', 'blaze', 'bolt', 'burning log', 'clone', 'coin', 'eagle', 'feather', 'firework', 'gush', 'piranha', 'push', 'rebirth']);
+  assert.deepEqual([...seen].sort(), [
+    'arrow', 'bat', 'bird', 'blaze', 'bolt', 'burning log', 'clone', 'coin', 'corn', 'eagle', 'feather', 'fireball', 'firework', 'geyser', 'golden', 'gush',
+    'lantern', 'laser', 'magnet', 'net', 'piranha', 'push', 'ray', 'rebirth', 'shield', 'slow', 'snake', 'spark', 'sword', 'tiny', 'whale', 'yetimite',
+  ]);
 });
 
 test('a firework makes him faster and lets him smash through, then wears off', () => {
@@ -92,6 +98,7 @@ test('a firework makes him faster and lets him smash through, then wears off', (
 function withEgg(kind: 'push' | 'clone' | 'rebirth'): Flight {
   const flight = new Flight(FIRST_KIT, seeded(1));
   while (flight.at < 40) stepFairly(flight);
+  flight.hearts = TUNING.hearts.first;
   flight.pickups.length = 0;
   flight.news();
   flight.pickups.push({ kind, x: flight.x, y: flight.y, at: flight.at + 1, to: { x: 0, y: 8 } });
@@ -135,7 +142,7 @@ test('a higher score brings each new danger at once, with a warning', () => {
   while (flight.at < 5_000) {
     stepFairly(flight);
     for (const { kind, note, ahead } of flight.news()) {
-      if (kind !== 'debut' || note === 'Giant eagle!') continue;
+      if (kind !== 'debut' || flight.boss?.left === TUNING.bosses.sets[flight.boss?.kind ?? 'eagle']) continue;
       called.push(note ?? '');
       assert.ok(ahead > 60, `${note} comes without warning`);
     }
@@ -169,7 +176,6 @@ test('when he crashes he becomes a clone, twice, until they run out', () => {
   const wait = (flight: Flight) => { while (flight.safe > 0) { flight.obstacles.length = 0; flight.step(1 / 60, { x: 0, y: 0 }); } };
 
   const flight = withEgg('clone');
-  flight.rebirth = true;
   const { x } = flight;
   assert.equal(hit(flight), 1);
   assert.ok(Math.abs(Math.abs(flight.x - x) - TUNING.clone.aside) < 0.2);
@@ -177,29 +183,36 @@ test('when he crashes he becomes a clone, twice, until they run out', () => {
   wait(flight);
   assert.equal(hit(flight), 1);
   assert.equal(flight.sides.length + flight.clones, 0);
-  assert.ok(flight.rebirth && !flight.crashed, 'clones go before the rebirth');
-  flight.rebirth = false;
+  assert.ok(flight.hearts === 2 && !flight.crashed, 'clones go before his hearts');
+  flight.hearts = 1;
   wait(flight);
   assert.equal(hit(flight), 0);
   assert.ok(flight.crashed);
 
   // Too late: they have left.
   const late = withEgg('clone');
+  late.hearts = 1;
   while (late.clones > 0) { late.obstacles.length = 0; late.step(1 / 60, { x: 0, y: 0 }); }
   assert.equal(hit(late), 0);
   assert.ok(late.crashed);
 });
 
-test('a rebirth saves him from one crash only', () => {
+test('a hit costs a heart, a rebirth adds one, and without any he crashes', () => {
+  assert.equal(new Flight(FIRST_KIT, seeded(1)).hearts, 2);
   const flight = withEgg('rebirth');
-  let reborn = 0;
+  assert.equal(flight.hearts, 3);
+  let hurt = 0;
   while (!flight.crashed && flight.at < 5_000) {
     flight.pickups.length = 0;
     flight.step(1 / 60, { x: 0, y: 0 });
-    reborn += flight.news().filter(({ kind }) => kind === 'reborn').length;
+    const { hearts } = flight;
+    const hits = flight.news().filter(({ kind }) => kind === 'hurt').length;
+    if (hits > 0) assert.ok(hearts === 2 - hurt && flight.safe > 2, 'he is safe for a moment');
+    hurt += hits;
   }
   assert.ok(flight.crashed);
-  assert.equal(reborn, 1);
+  assert.equal(hurt, 2);
+  assert.equal(flight.hearts, 0);
 });
 
 test('clones collect coins beside him, then leave', () => {
@@ -219,6 +232,7 @@ test('clones collect coins beside him, then leave', () => {
 test('points are the distance plus what he collects, and stay believable', () => {
   let most = 0;
   let coins = 0;
+  let doubled = 0;
   for (let seed = 1; seed <= 30; seed++) {
     const flight = new Flight(FIRST_KIT, seeded(seed));
     let sum = 0;
@@ -228,13 +242,19 @@ test('points are the distance plus what he collects, and stay believable', () =>
       flight.step(1 / 60, autopilot(flight));
       for (const { points } of flight.news()) sum += points;
     }
-    assert.equal(flight.points, flight.metres + sum);
+    // In the later stages the distance is worth more than one point a metre, too.
+    if (flight.stage === 0) assert.equal(flight.points, flight.metres + sum);
+    else {
+      assert.ok(flight.points > flight.metres + sum);
+      doubled++;
+    }
     coins += flight.coins;
     most = Math.max(most, flight.points / flight.metres);
   }
   assert.ok(coins > 100, `only ${coins} coins`);
-  // The database refuses more than 4 points for each metre.
-  assert.ok(most < 3, `${most} points for each metre`);
+  assert.ok(doubled > 5, `only ${doubled} flights reached the danger zone`);
+  // The database refuses more than 8 points for each metre.
+  assert.ok(most < 5, `${most} points for each metre`);
 });
 
 test('all kinds of weather turn up, start gently and stay within their limits', () => {
@@ -288,6 +308,8 @@ test('a long stutter does not skip him through an obstacle', () => {
   let crashes = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const [smooth, stutter] = [new Flight(FIRST_KIT, seeded(seed)), new Flight(FIRST_KIT, seeded(seed))];
+    smooth.hearts = 1;
+    stutter.hearts = 1;
     for (let i = 0; i < 480; i++) smooth.step(1 / 60, { x: 0, y: 0 });
     stutter.step(8, { x: 0, y: 0 });
     assert.equal(stutter.crashed, smooth.crashed, `seed ${seed}`);
