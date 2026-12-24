@@ -51,6 +51,18 @@ export const TUNING = {
   /** The chance of a pair, at first and after a very long flight. */
   pairs: { start: 0.25, end: 0.7 },
 
+  /**
+   * The giant eagle comes at the score `first`, and again every `every` points. It flies `ahead`
+   * metres in front of him, throws feathers and swoops at him.
+   */
+  eagle: { first: 1500, every: 2500, ahead: 52 },
+
+  /** A new place every so many metres. Each one blends into the next. */
+  places: { metres: 700, blend: 90 },
+
+  /** He joins the birds after this many metres. */
+  home: 5000,
+
   /** How many metres before he gets there each one makes its move. */
   strike: { lightning: 60, fire: 60, crows: 60, bats: 60, goblins: 52, piranhas: 27 },
 
@@ -68,7 +80,7 @@ export const TUNING = {
   },
 
   /** On top of one point for every metre. */
-  points: { coin: 10, gush: 20, smash: 25, push: 10, close: 15 },
+  points: { coin: 10, gush: 20, smash: 25, push: 10, close: 15, eagle: 300, home: 500 },
   /** Coins are worth this many times more in wild weather: storm, sandstorm and snow. */
   wildCoins: 2,
   /** Passing an obstacle with less than this much room to spare is a close call. In metres. */

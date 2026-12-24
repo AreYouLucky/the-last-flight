@@ -1,4 +1,5 @@
 import type { Handling } from './equipment.ts';
+import { shareOf } from './places.ts';
 
 export type Sky = 'clear' | 'wind' | 'rain' | 'fog' | 'storm' | 'snow' | 'sand';
 
@@ -45,6 +46,9 @@ const SHORTEST = 120;
 const LONGEST = 240;
 /** Metres it takes for one sky to turn into the next. */
 const BLEND = 45;
+
+/** How far he can see in the cave. */
+const CAVE_SIGHT = 0.8;
 
 /** Dangerous enough to make coins worth more. */
 export const isWild = (sky: Sky): boolean => sky === 'storm' || sky === 'sand' || sky === 'snow';
@@ -94,11 +98,14 @@ export class Weather {
     const before = this.stretches[index - 1] ?? now;
     const share = Math.min(1, Math.max(0, flown - now.from) / BLEND);
 
-    const result = { sky: now.sky } as Conditions;
+    // There is no weather in the cave, only darkness.
+    const outside = 1 - shareOf('cave', flown);
+    const result = { sky: outside < 0.5 ? 'clear' : now.sky } as Conditions;
     for (const key of STRENGTHS) {
       const old = SKIES[before.sky][key] * (key === 'push' ? before.side : 1);
       const next = SKIES[now.sky][key] * (key === 'push' ? now.side : 1);
-      result[key] = old + (next - old) * share;
+      const calm = key === 'sight' ? CAVE_SIGHT : 0;
+      result[key] = calm + (old + (next - old) * share - calm) * outside;
     }
     // Gusts swell, drop and even turn round. His equipment softens or worsens it all.
     result.push *= (0.3 + 0.7 * Math.sin(flown * 0.05)) * handling.wind;

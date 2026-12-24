@@ -20,7 +20,8 @@ Then open http://localhost:5180. To play on a phone on the same Wi-Fi, use
 
 Steer with the round direction pad, the arrow keys or W A S D. The firework button,
 Space or Enter lights a firework in flight. Space or Enter also starts a flight, and
-skips to the next scene of the story. The button at the top left, or M, turns the
+skips to the next scene of the story. P, Escape or the button at the
+top right pauses. The button at the top left, or M, turns the
 sound off and on. Browsers only allow sound after the first press.
 
 ## Tuning
@@ -28,7 +29,9 @@ sound off and on. Browsers only allow sound after the first press.
 Speed, steering, gaps, camera, points and power-ups are in [src/config.ts](src/config.ts), with a
 comment on what each value does. Equipment is in
 [src/flight/equipment.ts](src/flight/equipment.ts) and weather in
-[src/flight/weather.ts](src/flight/weather.ts). Save the file and the game reloads.
+[src/flight/weather.ts](src/flight/weather.ts), missions in
+[src/flight/missions.ts](src/flight/missions.ts), and what the shop sells in
+[src/flight/looks.ts](src/flight/looks.ts). Save the file and the game reloads.
 
 ## The leaderboard on your computer
 
@@ -46,17 +49,19 @@ run `npm run dev`.
 | `npm run board` | Runs a practice leaderboard |
 | `npm run typecheck` | Checks the types |
 | `npm run build` | Checks the types and builds into `dist/` |
+| `npm run build:online` | What Vercel runs: the game, plus the old 2D version in `dist/2d` |
 | `npm run preview` | Serves the built game |
 
 ## Where things are
 
 | Folder | What is in it |
 | --- | --- |
-| `src/flight` | The rules: movement, equipment, weather, obstacles, flyers, pickups and hits. No drawing |
-| `src/world` | Everything drawn in 3D: chicken, equipment, canyon, weather, flyers, pickups, workshop |
-| `src/story.ts` | The opening story, scene by scene |
+| `src/flight` | The rules: movement, equipment, weather, places, obstacles, flyers, pickups, missions, shop and hits. No drawing |
+| `src/world` | Everything drawn in 3D: chicken, equipment, places, weather, flyers, the eagle, pickups, workshop |
+| `src/story.ts` | The opening story and the ending, scene by scene |
 | `src/ui.ts` | Screens, words and direction buttons |
 | `src/workshop-screen.ts` | Picking equipment and colours |
+| `src/shop-screen.ts` | Buying looks with coins |
 | `src/board.ts`, `src/board-screen.ts` | The leaderboard |
 | `supabase` | The leaderboard's database, and the practice copy |
-| `archive/2d-falling` | The first, flat version of the game |
+| `archive/2d-falling` | The first, flat version of the game. Online it is at `/2d` |

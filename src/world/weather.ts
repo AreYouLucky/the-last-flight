@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { type Place, placeAt, shareOf } from '../flight/places.ts';
 import type { Conditions } from '../flight/weather.ts';
 import { PALETTE, damp } from './shapes.ts';
 
@@ -75,21 +76,26 @@ export class WeatherView {
     this.group.add(this.rain.mesh, this.snow.mesh, this.sand.mesh, this.bolt);
   }
 
-  update(dt: number, now: Conditions = CLEAR, speed: number, camera: THREE.Vector3): void {
+  /** `at` is how far he has flown: each place has its own air. */
+  update(dt: number, now: Conditions = CLEAR, speed: number, camera: THREE.Vector3, at: number): void {
     const { gloom, mist, sand } = now;
     this.lightning(dt, now, camera);
 
-    this.fog.color.copy(HAZE).lerp(HAZE_GLOOM, gloom).lerp(MIST, mist * 0.75).lerp(SAND, sand * 0.9);
+    const { place, before, share } = placeAt(at);
+    const [old, air] = [AIR[before], AIR[place]];
+    this.fog.color.copy(old.haze).lerp(air.haze, share).lerp(HAZE_GLOOM, gloom).lerp(MIST, mist * 0.75).lerp(SAND, sand * 0.9);
     this.fog.near = 60 * now.sight ** 2;
     this.fog.far = 270 * now.sight;
-    this.skyLow.copy(LOW).lerp(HAZE_GLOOM, gloom).lerp(MIST, mist * 0.75).lerp(SAND, sand * 0.9);
-    this.skyTop.copy(TOP).lerp(TOP_GLOOM, gloom).lerp(MIST, mist * 0.6).lerp(SAND, sand * 0.75).lerp(WHITE, this.flash * 0.45);
-    this.sunlight = 1 - 0.72 * Math.max(gloom, mist * 0.75, sand * 0.5);
-    this.daylight = 1 - 0.28 * gloom + this.flash * 1.6;
+    this.skyLow.copy(old.low).lerp(air.low, share).lerp(HAZE_GLOOM, gloom).lerp(MIST, mist * 0.75).lerp(SAND, sand * 0.9);
+    this.skyTop.copy(old.top).lerp(air.top, share).lerp(TOP_GLOOM, gloom).lerp(MIST, mist * 0.6).lerp(SAND, sand * 0.75).lerp(WHITE, this.flash * 0.45);
+    const cave = shareOf('cave', at);
+    this.sunlight = (1 - 0.72 * Math.max(gloom, mist * 0.75, sand * 0.5)) * (1 - 0.72 * cave);
+    this.daylight = (1 - 0.28 * gloom) * (1 - 0.15 * cave) + this.flash * 1.6;
 
     this.rain.update(dt, now.rain, velocity.set(now.push * 2.2, -34, speed), camera);
     this.sand.update(dt, sand, velocity.set(now.push * 5, -2 + now.lift, speed), camera);
-    this.snow.update(dt, now.snow, velocity.set(now.push * 1.6, -4.5, speed * 0.8), camera);
+    // A few flakes always drift around the mountain.
+    this.snow.update(dt, Math.max(now.snow, shareOf('mountain', at) * 0.16), velocity.set(now.push * 1.6, -4.5, speed * 0.8), camera);
   }
 
   /** Lights up the canyon for a moment. `strength` runs from 0 to 1. */
@@ -132,10 +138,17 @@ export class WeatherView {
 }
 
 const UP = new THREE.Vector3(0, 1, 0);
-const TOP = new THREE.Color(PALETTE.skyTop);
 const TOP_GLOOM = new THREE.Color(0x3e4a57);
-const LOW = new THREE.Color(PALETTE.skyLow);
-const HAZE = new THREE.Color(PALETTE.haze);
+const air = (haze: number, low: number, top: number) => (
+  { haze: new THREE.Color(haze), low: new THREE.Color(low), top: new THREE.Color(top) }
+);
+/** The colours of the haze and the sky on a clear day. */
+const AIR: Record<Place, ReturnType<typeof air>> = {
+  canyon: air(PALETTE.haze, PALETTE.skyLow, PALETTE.skyTop),
+  forest: air(0xcfe3b4, 0xfff3bd, 0x4aa0a6),
+  cave: air(0x2e2650, 0x2e2650, 0x1c1636),
+  mountain: air(0xdce9f5, 0xffe4e4, 0x5d92cc),
+};
 const HAZE_GLOOM = new THREE.Color(0x87908f);
 const MIST = new THREE.Color(0xdfe3e0);
 const SAND = new THREE.Color(0xd9a05c);

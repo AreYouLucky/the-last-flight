@@ -3,6 +3,7 @@ import type { Conditions } from '../flight/weather.ts';
 import coin from './coin.wav?url';
 import coins from './coins.wav?url';
 import { EFFECTS, type EffectName, clink } from './effects.ts';
+import { loadHen } from './hen.ts';
 import type { Track } from './tracks.ts';
 import { type Mood, Music } from './music.ts';
 import { hiss } from './synth.ts';
@@ -145,6 +146,8 @@ export class Sound {
         this.live.music.set(this.mood);
         this.live.music.choose(this.track).catch((error) => console.warn(error));
         const { live } = this;
+        // Until she is here, the game makes his voice itself.
+        loadHen(context).catch((error) => console.warn(error));
         loadCoins(context).then((loaded) => { live.coins = loaded; }).catch((error) => console.warn(error));
       } catch {
         this.on = false; // This browser can't make sound. The game plays on.

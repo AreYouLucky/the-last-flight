@@ -1,7 +1,8 @@
 import { CLIFF_HEIGHT, STANDING_HEIGHT, TAKE_OFF, TUNING } from '../config.ts';
-import { Course, type Obstacle, roomToSpare, speedAt, touches } from './course.ts';
+import { Course, EAGLE_ATTACKS, type Obstacle, roomToSpare, speedAt, touches } from './course.ts';
 import { type Handling, type Kit, handlingOf } from './equipment.ts';
 import { PICKUP_REACH, type Pickup } from './pickups.ts';
+import { PLACE_NAMES, placeAt } from './places.ts';
 import { type Conditions, Weather, isWild } from './weather.ts';
 
 /** Which way the direction buttons point: -1, 0 or 1 on each axis. */
@@ -19,14 +20,15 @@ const MAX_STEP = 1 / 60;
 
 /** Something that just happened, for drawing it. `ahead` is how far in front of him. */
 export interface Happening {
-  kind: Pickup['kind'] | 'fire' | 'smash' | 'reborn' | 'swap' | 'strike' | 'close' | 'debut' | 'weather';
+  kind: Pickup['kind'] | 'fire' | 'smash' | 'reborn' | 'swap' | 'strike' | 'close' | 'debut' | 'weather'
+    | 'won' | 'place' | 'home';
   points: number;
   x: number;
   y: number;
   ahead: number;
   /** The obstacle that broke, or struck. */
   obstacle?: Obstacle;
-  /** What to call out: a new danger. */
+  /** What to call out: a new danger or place. */
   note?: string;
 }
 
@@ -58,6 +60,8 @@ export class Flight {
   sides: number[] = [];
   /** True while he carries a rebirth. */
   rebirth = false;
+  /** While the eagle is after him: the attacks still to come. */
+  eagle: number | null = null;
   readonly handling: Handling;
   conditions: Conditions;
   private readonly happened: Happening[] = [];
@@ -65,6 +69,8 @@ export class Flight {
   private readonly weather: Weather;
   /** Distance of the last obstacle that was made. */
   private lastMade = 0;
+  private place = placeAt(0).place;
+  private isHome = false;
 
   constructor(kit: Kit, random?: () => number) {
     this.handling = handlingOf(kit);
@@ -140,6 +146,14 @@ export class Flight {
       this.vy = 0;
     }
 
+    const { place } = placeAt(this.at);
+    if (place !== this.place) this.report('place', this.x, this.y, 0, 0, undefined, `${PLACE_NAMES[place]}!`);
+    this.place = place;
+    if (this.at >= TUNING.home && !this.isHome) {
+      this.isHome = true;
+      this.report('home', this.x, this.y, 0, TUNING.points.home);
+    }
+
     this.collect();
     for (const obstacle of this.obstacles) {
       const ahead = obstacle.at - this.at;
@@ -147,6 +161,7 @@ export class Flight {
       if (obstacle.debut && ahead < DEBUT) {
         this.report('debut', x, y, ahead, 0, obstacle, obstacle.debut);
         obstacle.debut = undefined;
+        if (obstacle.eagle) this.eagle = EAGLE_ATTACKS;
       }
       if (!obstacle.struck && ahead <= obstacle.strikes) {
         obstacle.struck = true;
@@ -157,6 +172,7 @@ export class Flight {
         const spare = roomToSpare(this.x, this.y, ahead, obstacle);
         if (spare > 0 && spare < TUNING.closeCall) this.report('close', this.x, this.y, 0, TUNING.points.close);
       }
+      if (ahead <= 0 && ahead > -this.speed * dt) this.outlast(obstacle);
     }
     const hit = this.obstacles.findIndex((obstacle) => touches(this.x, this.y, obstacle.at - this.at, obstacle));
     if (hit < 0) return;
@@ -169,13 +185,32 @@ export class Flight {
       return;
     }
     const [obstacle] = this.obstacles.splice(hit, 1);
+    const rammed = this.safe > 0 && obstacle.flyers.some(({ look }) => look === 'eagle');
     if (this.safe === 0) {
       this.rebirth = false;
       this.safe = TUNING.rebirth.safe;
       this.report('reborn', this.x, this.y, obstacle.at - this.at, 0, obstacle);
+      this.outlast(obstacle);
       return;
     }
     this.report('smash', this.x, this.y, obstacle.at - this.at, TUNING.points.smash, obstacle);
+    if (rammed && this.eagle !== null) this.beatEagle();
+    else this.outlast(obstacle);
+  }
+
+  /** One attack less to go, if it was one. */
+  private outlast({ eagle }: Obstacle): void {
+    if (!eagle || this.eagle === null) return;
+    this.eagle = Math.min(this.eagle, eagle.left);
+    if (this.eagle === 0) this.beatEagle();
+  }
+
+  /** It gives up, and takes its other attacks with it. */
+  private beatEagle(): void {
+    this.eagle = null;
+    this.course.chaseOffEagle();
+    for (const obstacle of this.obstacles) if (obstacle.eagle) obstacle.passed = true;
+    this.report('won', this.x, this.y, 0, TUNING.points.eagle);
   }
 
   /** He is lost, but one of his clones flies on in his place. */

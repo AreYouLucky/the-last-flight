@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type Kit, TRIM_COLORS } from '../flight/equipment.ts';
+import { FIRST_LOOKS, type Looks, wareIn } from '../flight/looks.ts';
 import { PALETTE, ghost, paint, ball, box, cone, damp, piece, rod, smooth, solid } from './shapes.ts';
 import { rockets } from './pickups.ts';
 import { Wings, discard } from './wings.ts';
@@ -16,6 +17,10 @@ export class Chicken {
   readonly wings = new Wings();
   /** What he wears on his head, and behind his tail. */
   readonly headgear = new THREE.Group();
+  /** A hat from the shop. */
+  private readonly hat = new THREE.Group();
+  /** The parts with feathers, and which of their corners are light and which are dark. */
+  private readonly plumage: { color: THREE.BufferAttribute; light: number[]; shade: number[] }[] = [];
   /** Shown while a firework burns. */
   readonly rockets = rockets();
   private readonly tail = new THREE.Group();
@@ -66,7 +71,7 @@ export class Chicken {
         piece(ball([0.085, 0.115, 0.09][i], 1), comb, { at: [0, 0.25 + (i === 1 ? 0.045 : 0), z - 0.02], size: [0.55, 1.2, 1] }),
       ),
     );
-    this.head.add(this.comb, this.headgear);
+    this.head.add(this.comb, this.headgear, this.hat);
     this.body.add(this.head, this.tail, this.rockets);
 
     this.ownWings = [-1, 1].map((side) => {
@@ -104,6 +109,29 @@ export class Chicken {
       this.scarf.push(link);
       this.body.add(link);
     }
+    this.findPlumage();
+  }
+
+  private findPlumage(): void {
+    const [light, shade] = [feather, featherShade].map((color) => new THREE.Color(color));
+    this.body.traverse((part) => {
+      const color = part instanceof THREE.Mesh ? part.geometry.getAttribute('color') : undefined;
+      if (!(color instanceof THREE.BufferAttribute)) return;
+      const cornersLike = ({ r, g, b }: THREE.Color) => Array.from({ length: color.count }, (_, i) => i)
+        .filter((i) => Math.abs(color.getX(i) - r) + Math.abs(color.getY(i) - g) + Math.abs(color.getZ(i) - b) < 0.001);
+      const found = { color, light: cornersLike(light), shade: cornersLike(shade) };
+      if (found.light.length + found.shade.length > 0) this.plumage.push(found);
+    });
+  }
+
+  private dye([light, shade]: readonly number[]): void {
+    for (const part of this.plumage) {
+      for (const [corners, value] of [[part.light, light], [part.shade, shade]] as const) {
+        const { r, g, b } = new THREE.Color(value);
+        for (const i of corners) part.color.setXYZ(i, r, g, b);
+      }
+      part.color.needsUpdate = true;
+    }
   }
 
   /** Before he builds the wings he only has his own, and no gear. */
@@ -121,14 +149,56 @@ export class Chicken {
     });
   }
 
-  /** Puts on the equipment he has picked. */
-  wear(kit: Kit): void {
+  /** Puts on the equipment he has picked, and what he bought in the shop. */
+  wear(kit: Kit, looks: Looks = FIRST_LOOKS): void {
     this.wings.fit(kit);
-    this.wearHeadgear(kit.head);
+    this.dye(wareIn('feathers', looks.feathers).colors);
+    this.wearHat(looks.hat);
+    this.wearHeadgear(kit.head, looks.hat !== 'none');
     this.wearTail(kit.tail, TRIM_COLORS[kit.trim]);
   }
 
-  private wearHeadgear(head: string): void {
+  private wearHat(hat: string): void {
+    discard(this.hat);
+    const around = (count: number, far: number) => Array.from({ length: count }, (_, i) => (i / count) * Math.PI * 2)
+      .map((angle) => [Math.cos(angle) * far, Math.sin(angle) * far] as const);
+    if (hat === 'straw') {
+      this.hat.add(solid(
+        piece(rod(0.42, 0.45, 0.035, 12), 0xe8c46a, { at: [0, 0.18, 0.02], turn: [0.1, 0, 0] }),
+        piece(ball(0.25, 1), 0xf2d583, { at: [0, 0.2, 0.02], size: [1, 0.85, 1] }),
+        piece(rod(0.258, 0.262, 0.06, 12), comb, { at: [0, 0.225, 0.02] }),
+      ));
+    } else if (hat === 'party') {
+      this.hat.add(solid(
+        piece(cone(0.2, 0.52, 10), 0xff5fa8, { at: [0, 0.46, 0], turn: [0.08, 0, 0] }),
+        ...[0.32, 0.45].map((y, i) => piece(rod(0.13 - i * 0.05, 0.15 - i * 0.05, 0.05, 10), 0xffe45c, { at: [0, y, 0.01] })),
+        piece(ball(0.075, 1), 0x58e6ff, { at: [0, 0.74, 0.02] }),
+      ));
+    } else if (hat === 'viking') {
+      this.hat.add(solid(
+        piece(ball(0.275, 1), 0x9aa7b4, { at: [0, 0.15, 0.01], size: [1, 0.95, 1] }),
+        piece(rod(0.285, 0.285, 0.06, 12), brass, { at: [0, 0.15, 0.01] }),
+        ...[-1, 1].flatMap((side) => [
+          piece(cone(0.085, 0.26, 6), 0xfff4dc, { at: [side * 0.34, 0.28, 0], turn: [0, 0, -side * 1.1] }),
+          piece(cone(0.06, 0.28, 6), 0xfff4dc, { at: [side * 0.43, 0.42, 0], turn: [0, 0, -side * 0.15] }),
+        ]),
+      ));
+    } else if (hat === 'top') {
+      this.hat.add(solid(
+        piece(rod(0.35, 0.35, 0.03, 14), dark, { at: [0, 0.2, 0] }),
+        piece(rod(0.23, 0.2, 0.4, 14), dark, { at: [0, 0.4, 0] }),
+        piece(rod(0.208, 0.205, 0.08, 14), comb, { at: [0, 0.26, 0] }),
+      ));
+    } else if (hat === 'crown') {
+      this.hat.add(solid(
+        piece(rod(0.245, 0.225, 0.13, 10), 0xffcf3a, { at: [0, 0.26, 0] }),
+        ...around(7, 0.225).map(([x, z]) => piece(cone(0.065, 0.2, 4), 0xffcf3a, { at: [x, 0.4, z] })),
+        ...around(7, 0.24).map(([x, z], i) => piece(ball(0.036, 0), [0xff4a5a, 0x58e6ff, 0x7dffb8][i % 3], { at: [x, 0.27, z] })),
+      ));
+    }
+  }
+
+  private wearHeadgear(head: string, covered: boolean): void {
     discard(this.headgear);
     const strap = piece(new THREE.TorusGeometry(0.245, 0.028, 5, 14), woodDark, { at: [0, 0.1, 0], turn: [Math.PI / 2 + 0.2, 0, 0] });
     if (head === 'lamp') {
@@ -142,6 +212,9 @@ export class Chicken {
         ),
         glow,
       );
+    } else if (head === 'rainhat' && covered) {
+      // Only its cord shows under another hat.
+      this.headgear.add(solid(piece(new THREE.TorusGeometry(0.25, 0.035, 5, 14), 0xf2c230, { at: [0, 0.1, 0], turn: [Math.PI / 2 + 0.2, 0, 0] })));
     } else if (head === 'rainhat') {
       // The brim is long at the back, so the rain runs off behind him.
       this.headgear.add(solid(
@@ -157,8 +230,8 @@ export class Chicken {
         ),
       ));
     }
-    // The hat hides his comb.
-    this.comb.visible = head !== 'rainhat';
+    // A hat hides his comb.
+    this.comb.visible = head !== 'rainhat' && !covered;
   }
 
   private wearTail(tail: string, trim: number): void {

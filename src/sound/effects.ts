@@ -1,4 +1,5 @@
-import { hertz, tone, wash } from './synth.ts';
+import { henCall } from './hen.ts';
+import { call, hertz, tone, wash } from './synth.ts';
 
 type Effect = (context: BaseAudioContext, out: AudioNode, at: number) => void;
 
@@ -36,11 +37,36 @@ const powerUp = (root: number, steps = [0, 4, 7, 12, 16, 19, 24], gap = 0.05): E
   }
 };
 
-/** A startled chicken. `high` lifts the voice. */
-function squawk(context: BaseAudioContext, out: AudioNode, at: number, high = 1, volume = 0.16): void {
-  tone(context, out, { at, length: 0.09, from: 520 * high, to: 900 * high, wave: 'sawtooth', volume: volume * 0.6 });
-  tone(context, out, { at: at + 0.08, length: 0.26, from: 1050 * high, to: 430 * high, wave: 'sawtooth', volume });
-  wash(context, out, { at: at + 0.08, length: 0.2, filter: 'bandpass', from: 2300, to: 1200, sharp: 3, volume: volume * 0.9 });
+/** How much a lifted voice is sped up. All the way would make a real hen sound like a toy. */
+const lifted = (high: number) => high ** 0.6 * (0.96 + Math.random() * 0.08);
+
+/** A short "bok". `high` lifts the voice. Made by the game until the real hen has loaded. */
+function bok(context: BaseAudioContext, out: AudioNode, at: number, high = 1, volume = 0.2): void {
+  if (henCall(context, out, 'bok', { at, volume: volume * 3.4, pitch: lifted(high) })) return;
+  const own = high * (0.95 + Math.random() * 0.1);
+  call(context, out, { at, length: 0.095, volume: volume * 1.8, pitch: [330 * own, 430 * own, 300 * own], beak: [0.1, 0.6, 0], hoarse: 0.2 });
+}
+
+/** A startled "bgaawk!" With `falling` it gets lower and weaker. */
+function squawk(context: BaseAudioContext, out: AudioNode, at: number, high = 1, volume = 0.2, falling = false): void {
+  const pitch = lifted(high);
+  if (henCall(context, out, 'squawk', { at, volume: volume * 2.2, pitch, to: falling ? pitch * 0.5 : undefined })) return;
+  const length = falling ? 0.75 : 0.34;
+  const end = falling ? 0.65 : 1;
+  call(context, out, {
+    at, length, volume, hoarse: 0.7,
+    pitch: [520 * high, 860 * high, 830 * high, 640 * high * end, 430 * high * end], beak: [0.4, 1, 1, 0.7, 0.1],
+  });
+}
+
+/** "Cock-a-doodle-doo!" */
+function crow(context: BaseAudioContext, out: AudioNode, at: number, volume = 0.22): void {
+  const say = (late: number, length: number, pitch: number[], beak: number[]) => (
+    call(context, out, { at: at + late, length, volume, pitch, beak, hoarse: 0.4 }));
+  say(0, 0.17, [430, 610, 580], [0.2, 0.8, 0.5]);
+  say(0.2, 0.12, [600, 680], [0.5, 0.6]);
+  say(0.34, 0.26, [690, 900, 860], [0.5, 1, 0.8]);
+  say(0.62, 0.95, [820, 1010, 990, 900, 640, 400], [0.7, 1, 1, 0.9, 0.5, 0.1]);
 }
 
 const crackle = (context: BaseAudioContext, out: AudioNode, at: number, seconds: number, count: number, volume: number) => {
@@ -55,7 +81,7 @@ export const EFFECTS = {
     tone(context, out, { at, length: 0.07, from: 620, to: 880, wave: 'triangle', volume: 0.32 });
   },
   jump: (context, out, at) => {
-    squawk(context, out, at, 1.15, 0.1);
+    squawk(context, out, at, 1.15, 0.2);
     wash(context, out, { at, length: 0.7, filter: 'bandpass', from: 350, to: 1500, volume: 0.3, attack: 0.2 });
   },
   flap: (context, out, at) => {
@@ -90,8 +116,8 @@ export const EFFECTS = {
     // The same notes twice, and an answer from each clone.
     powerUp(64)(context, out, at);
     run([76, 80, 83, 88], 0.05, 'sine', 0.1)(context, out, at + 0.14);
-    squawk(context, out, at + 0.5, 1.5, 0.07);
-    squawk(context, out, at + 0.66, 1.65, 0.07);
+    squawk(context, out, at + 0.5, 1.5, 0.12);
+    squawk(context, out, at + 0.72, 1.75, 0.12);
   },
   rebirth: (context, out, at) => {
     powerUp(62, [0, 7, 12, 16, 19, 24, 28], 0.065)(context, out, at);
@@ -101,10 +127,13 @@ export const EFFECTS = {
   reborn: (context, out, at) => {
     wash(context, out, { at, length: 1, filter: 'bandpass', from: 300, to: 2800, volume: 0.45, attack: 0.08 });
     run([62, 66, 69, 74, 78, 81, 86], 0.055, 'triangle', 0.17)(context, out, at + 0.05);
-    squawk(context, out, at + 0.4, 1.3, 0.12);
+    crow(context, out, at + 0.45, 0.2);
   },
   crash: (context, out, at) => {
-    squawk(context, out, at, 1, 0.24);
+    // "Bok-bgaaaaawk!", getting weaker as he falls.
+    squawk(context, out, at, 1.2, 0.34);
+    squawk(context, out, at + 0.46, 1, 0.3, true);
+    bok(context, out, at + 1.3, 0.7, 0.14);
     tone(context, out, { at, length: 0.35, from: 160, to: 40, volume: 0.6 });
     wash(context, out, { at, length: 0.4, filter: 'lowpass', from: 3000, to: 200, volume: 0.55 });
     // Gears and sticks falling down.
@@ -115,11 +144,64 @@ export const EFFECTS = {
   },
   /** Landing on his face, in the story. */
   tumble: (context, out, at) => {
-    squawk(context, out, at, 1.1, 0.16);
+    squawk(context, out, at, 1.1, 0.26);
+    bok(context, out, at + 0.62, 0.85, 0.14);
     tone(context, out, { at, length: 0.22, from: 140, to: 45, volume: 0.45 });
     wash(context, out, { at, length: 0.3, filter: 'lowpass', from: 1400, to: 250, volume: 0.3 });
   },
-  best: run([69, 74, 78, 81, 78, 81, 86], 0.1, 'triangle', 0.15),
+  best: (context, out, at) => {
+    run([69, 74, 78, 81, 78, 81, 86], 0.1, 'triangle', 0.15)(context, out, at);
+    crow(context, out, at + 0.75);
+  },
+  /** He talks to himself: "bok, bok-bok". */
+  cluck: (context, out, at) => {
+    const rhythm = [[0], [0, 0.24], [0, 0.27, 0.5], [0, 0.22, 0.44, 0.75]][Math.floor(Math.random() * 4)];
+    rhythm.forEach((late, i) => bok(context, out, at + late, 1 + i * 0.05, 0.17));
+  },
+  /** Pleased with himself: "bok bok bgawk!" */
+  proud: (context, out, at) => {
+    [0, 0.2, 0.4].forEach((late, i) => bok(context, out, at + late, 1 + i * 0.08, 0.17));
+    squawk(context, out, at + 0.6, 1.1, 0.2);
+  },
+  /** "Bok! Bok! Bok! Bgaawk!" */
+  panic: (context, out, at) => {
+    [0, 0.14, 0.28, 0.41].forEach((late, i) => bok(context, out, at + late, 1.15 + i * 0.1, 0.22));
+    squawk(context, out, at + 0.54, 1.35, 0.26);
+  },
+  /** A cry from the giant eagle. */
+  screech: (context, out, at) => {
+    call(context, out, { at, length: 0.75, volume: 0.3, pitch: [1500, 2300, 2150, 1700, 1100], beak: [0.6, 1, 1, 0.9, 0.5], hoarse: 0.8 });
+    wash(context, out, { at, length: 0.8, filter: 'bandpass', from: 700, to: 260, volume: 0.45, attack: 0.25 });
+  },
+  /** Feathers, thrown like daggers. */
+  volley: (context, out, at) => {
+    [0, 0.05, 0.11, 0.18].forEach((late) => {
+      wash(context, out, { at: at + late, length: 0.4, filter: 'bandpass', from: 4200, to: 1500, sharp: 4, volume: 0.4, attack: 0.04 });
+    });
+  },
+  /** The eagle gives up. */
+  won: (context, out, at) => {
+    run([62, 69, 74, 78, 81, 86], 0.08, 'triangle', 0.18)(context, out, at);
+    crow(context, out, at + 0.55, 0.2);
+  },
+  /** A new place. */
+  place: run([74, 78, 81, 85], 0.11, 'sine', 0.12),
+  /** Five kilometres: he has done it. */
+  home: (context, out, at) => {
+    run([62, 66, 69, 74, 78, 81, 86, 90], 0.1, 'triangle', 0.17)(context, out, at);
+    crow(context, out, at + 0.9, 0.2);
+  },
+  /** A mission is done. */
+  mission: run([79, 83, 86, 91], 0.075, 'triangle', 0.17),
+  /** Paid in the shop. */
+  buy: (context, out, at) => {
+    [1, 1.26, 1.5].forEach((high, i) => clink(context, out, at + i * 0.07, high, 0.12));
+    [0.3, 0.5].forEach((late) => bok(context, out, at + late, 1.15, 0.17));
+  },
+  /** Three, two, one. */
+  count: (context, out, at) => {
+    tone(context, out, { at, length: 0.14, from: hertz(76), wave: 'triangle', volume: 0.25 });
+  },
   /** Close by: a sharp crack, then the rumble. */
   strike: (context, out, at) => {
     crackle(context, out, at, 0.1, 5, 0.5);
@@ -177,7 +259,7 @@ export const EFFECTS = {
   },
   /** He is lost, and a clone takes his place. */
   swap: (context, out, at) => {
-    squawk(context, out, at, 1, 0.2);
+    squawk(context, out, at, 1, 0.3);
     wash(context, out, { at, length: 0.35, filter: 'lowpass', from: 2600, to: 250, volume: 0.5 });
     run([71, 76, 83, 88], 0.06, 'sine', 0.16)(context, out, at + 0.18);
   },

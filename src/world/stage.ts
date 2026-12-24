@@ -3,20 +3,21 @@ import type { Obstacle } from '../flight/course.ts';
 import type { Pickup } from '../flight/pickups.ts';
 import type { Conditions } from '../flight/weather.ts';
 import { Chicken } from './chicken.ts';
+import { Eagle } from './eagle.ts';
 import { Flyers } from './flyers.ts';
 import { Hazards } from './hazards.ts';
 import { Obstacles } from './obstacles.ts';
 import { Particles } from './particles.ts';
 import { Pickups } from './pickups.ts';
 import { Scenery, groundHeight } from './scenery.ts';
-import { PALETTE, bend, box, cone, damp, piece, rod, sheet, solid } from './shapes.ts';
+import { PALETTE, ball, bend, box, cone, damp, piece, rod, sheet, solid } from './shapes.ts';
 import { WeatherView } from './weather.ts';
 import { Workshop } from './workshop.ts';
 
 const STREAKS = 26;
 const SUN_OFFSET = new THREE.Vector3(12, 26, 17);
 
-/** Birds he looks up to at the start of the story. */
+/** Birds he looks up to at the start of the story. At its end he flies with them. */
 class Flock {
   readonly group = new THREE.Group();
   private readonly birds: { root: THREE.Group; wings: THREE.Mesh[] }[] = [];
@@ -24,18 +25,37 @@ class Flock {
   constructor() {
     for (let i = 0; i < 5; i++) {
       const root = new THREE.Group();
-      root.add(solid(piece(cone(0.16, 1.1, 5), PALETTE.dark, { turn: [-Math.PI / 2, 0, 0] })));
+      root.add(solid(
+        piece(cone(0.16, 1.1, 5), PALETTE.dark, { turn: [-Math.PI / 2, 0, 0] }),
+        piece(ball(0.2, 1), 0x5b6a8c, { at: [0, 0, -0.1], size: [0.9, 0.85, 1.9] }),
+        piece(ball(0.15, 1), 0xfff4dc, { at: [0, -0.07, -0.08], size: [0.9, 0.85, 1.9] }),
+        piece(ball(0.15, 1), 0x5b6a8c, { at: [0, 0.08, -0.5] }),
+        piece(cone(0.05, 0.2, 5), 0xf4a02a, { at: [0, 0.06, -0.7], turn: [-Math.PI / 2, 0, 0] }),
+        ...[-1, 1].map((side) => piece(ball(0.03, 0), 0x1a0f08, { at: [side * 0.11, 0.13, -0.57] })),
+        piece(sheet([[0, 0, 0.2], [-0.22, 0, 0.8], [0.22, 0, 0.8]]), PALETTE.dark),
+      ));
       const wings = [1, -1].map((side) => {
         const wing = solid(piece(sheet([[0, 0, -0.3], [side * 1.5, 0, 0.1], [side * 1.2, 0, 0.3], [0, 0, 0.3]]), PALETTE.dark));
         root.add(wing);
         return wing;
       });
-      const place = i - 2;
-      root.position.set(-Math.abs(place) * 2.2, place * 0.35, place * 2.4);
-      root.rotation.y = -Math.PI / 2;
       this.birds.push({ root, wings });
       this.group.add(root);
     }
+    this.join(false);
+  }
+
+  /** In a V, crossing the sky. Or two on each side of him, flying the way he does. */
+  join(him: boolean): void {
+    this.birds.forEach(({ root }, i) => {
+      const place = i - 2;
+      const row = Math.abs(place);
+      root.visible = !him || place !== 0;
+      root.rotation.y = him ? 0 : -Math.PI / 2;
+      root.scale.setScalar(him ? 1.35 : 1);
+      if (him) root.position.set(Math.sign(place) * (1.6 + row * 3.1), row * 0.35, row * 2.4);
+      else root.position.set(-row * 2.2, place * 0.35, place * 2.4);
+    });
   }
 
   update(time: number): void {
@@ -68,6 +88,7 @@ export class Stage {
   private readonly obstacles = new Obstacles();
   private readonly flyers = new Flyers();
   private readonly hazards = new Hazards();
+  readonly eagle = new Eagle();
   private readonly pickups = new Pickups();
   /** The ring that spreads out when he pushes everything away. */
   private readonly wave = new THREE.Mesh(
@@ -112,7 +133,7 @@ export class Stage {
     this.streaks.frustumCulled = false;
     for (let i = 0; i < STREAKS; i++) this.streakSpots.push(new THREE.Vector3(0, 0, 100));
 
-    this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group,
+    this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group, this.eagle.root,
       this.wave, ...this.rings, this.flock.group, this.streaks, this.weather.group);
     this.scene.add(
       this.outdoors, this.workshop.group, this.chicken.root, ...this.clones.map(({ root }) => root), this.particles.mesh,
@@ -168,12 +189,13 @@ export class Stage {
     this.stepBack = aspect < 1 ? Math.min(1.7, 0.72 / aspect) : 1;
   }
 
-  /** Draws what is in his way, and what he can collect. */
-  show(obstacles: readonly Obstacle[], pickups: readonly Pickup[]): void {
+  /** Draws what is in his way, and what he can collect. `fighting` while the eagle is after him. */
+  show(obstacles: readonly Obstacle[], pickups: readonly Pickup[], fighting = false, dt = 0): void {
     this.obstacles.update(obstacles, this.at);
     this.hazards.update(obstacles, this.at, this.time);
     this.flyers.update(obstacles, this.at, this.time, this.hazards);
     this.pickups.update(pickups, this.at, this.time);
+    this.eagle.update(obstacles, this.at, this.time, dt, fighting);
   }
 
   /** Sends out a ring from him, into the canyon. */
@@ -267,7 +289,7 @@ export class Stage {
       this.workshop.update(dt, this.time);
     } else {
       this.scenery.update(this.at, dt, this.camera);
-      this.weather.update(dt, this.conditions, wind * 44, this.camera.position);
+      this.weather.update(dt, this.conditions, wind * 44, this.camera.position, this.at);
       this.scenery.gloom = this.conditions?.gloom ?? 0;
       this.sun.intensity = 2.7 * this.weather.sunlight;
       this.daylight.intensity = 1.7 * this.weather.daylight;

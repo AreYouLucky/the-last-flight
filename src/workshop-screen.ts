@@ -124,7 +124,7 @@ export function radios(label: string, choices: Choice[]): HTMLElement {
 }
 
 /** Lets the arrow keys move between the buttons of a group. */
-function arrowKeys(group: HTMLElement, choose: (button: HTMLButtonElement) => void): void {
+export function arrowKeys(group: HTMLElement, choose: (button: HTMLButtonElement) => void): void {
   group.addEventListener('keydown', (event) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
     if (!step) return;

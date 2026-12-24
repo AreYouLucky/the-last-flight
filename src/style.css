@@ -58,6 +58,11 @@ section {
 [data-screen='workshop'] #workshop,
 [data-screen='board'] #board,
 [data-screen='music'] #music,
+[data-screen='shop'] #shop,
+[data-screen='missions'] #missions,
+[data-screen='paused'] #paused,
+[data-screen='ending'] #story,
+[data-screen='ready'] #hud,
 [data-screen='flying'] #hud,
 [data-screen='crashed'] #hud,
 [data-screen='over'] #over {
@@ -154,6 +159,32 @@ button:focus-visible {
   }
 }
 
+/* Pause, in the other corner. */
+#pause {
+  position: absolute;
+  z-index: 2;
+  top: var(--top);
+  right: var(--edge);
+  display: none;
+  width: 48px;
+  padding: 0;
+}
+
+[data-screen='flying'] #pause {
+  display: block;
+}
+
+#pause svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: auto;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 /* Sound on or off, on every screen but the leaderboard, whose list needs the room. */
 #sound {
   position: absolute;
@@ -234,14 +265,16 @@ button:focus-visible {
 }
 
 /* Fly on top, the rest side by side below, so they don't climb up over him. */
-#title .actions {
+#title .actions,
+#over .actions {
   width: 100%;
   max-width: 350px;
   flex-flow: row wrap;
   justify-content: center;
 }
 
-#title .actions .primary {
+#title .actions .primary,
+#over .actions .primary {
   flex-basis: 100%;
   max-width: 240px;
   margin-inline: calc(50% - 120px);
@@ -268,6 +301,10 @@ button:focus-visible {
   background: #b3261a;
   font: 400 30px/1.15 'Caprasimo', serif;
   animation: gain 2.4s ease-out both;
+}
+
+#alert[data-good] {
+  background: #2f7a4d;
 }
 
 #alert:empty {
@@ -317,6 +354,91 @@ button:focus-visible {
     opacity: 0;
     transform: translateY(-14px);
   }
+}
+
+/* A finished mission. */
+#finished {
+  margin-top: 8px;
+  padding: 7px 20px;
+  border-radius: 14px;
+  background: var(--brass);
+  color: var(--bark);
+  font-weight: 700;
+  font-size: 21px;
+  animation: gain 3.4s ease-out both;
+}
+
+#finished:empty,
+#hint:empty {
+  display: none;
+}
+
+/* At the start of a flight: how to steer, or his missions. */
+#hint,
+#goals {
+  margin-top: 14px;
+  padding: 10px 18px;
+  border-radius: 16px;
+  background: rgb(43 28 18 / 0.72);
+  font-weight: 700;
+  animation: gain 5.5s ease-out both;
+}
+
+.goals {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.goals li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 14px;
+  text-align: left;
+}
+
+.goals li::after {
+  content: '';
+  grid-column: 1 / -1;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(var(--brass) 0 0) 0 / var(--done) 100% no-repeat rgb(255 244 220 / 0.2);
+}
+
+.goals b {
+  font-variant-numeric: tabular-nums;
+}
+
+.panel .goals {
+  gap: 14px;
+}
+
+/* Three, two, one. */
+#count {
+  position: absolute;
+  top: 22%;
+  font: 400 clamp(110px, 32vmin, 190px)/1 'Caprasimo', serif;
+  text-shadow: 0 5px 0 var(--bark), 0 0 30px rgb(43 28 18 / 0.6);
+  animation: appear 0.25s ease-out;
+}
+
+/* An amount of coins, with a coin in front. */
+.price {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.price::before {
+  content: '';
+  width: 0.85em;
+  height: 0.85em;
+  border: 0.14em solid #ffb41f;
+  border-radius: 50%;
+  background: #ffe08a;
+  box-shadow: 0 0 0 1px rgb(43 28 18 / 0.35);
 }
 
 /* What he just got: pops up, then fades. */
@@ -484,6 +606,9 @@ button:focus-visible {
 
   #alert,
   #power,
+  #finished,
+  #hint,
+  #goals,
   #gain {
     animation-timing-function: step-end;
   }
@@ -541,8 +666,69 @@ button:focus-visible {
   min-height: 54px;
 }
 
-[data-screen='workshop'] #workshop {
+[data-screen='workshop'] #workshop,
+[data-screen='shop'] #shop {
   justify-content: flex-end;
+}
+
+/* The shop. */
+#shop h2 {
+  display: flex;
+  justify-content: space-between;
+}
+
+#purse {
+  font: 700 26px/1.2 'Alegreya Sans', sans-serif;
+}
+
+#counters {
+  display: flex;
+  gap: 4px;
+}
+
+#wares > .choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.ware {
+  position: relative;
+}
+
+.ware .price::before {
+  border-width: 0.18em;
+}
+
+.dots {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 4px;
+}
+
+.dots b {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--cream);
+  border-radius: 50%;
+}
+
+.item[aria-checked='true'] .dots b {
+  border-color: var(--bark);
+}
+
+#buy {
+  background: #2f7a4d;
+}
+
+#buy:hover:enabled {
+  background: #38905b;
+}
+
+#buy:disabled {
+  background: rgb(255 244 220 / 0.14);
 }
 
 .panel .to-title {
@@ -668,21 +854,33 @@ button:focus-visible {
 }
 
 #board,
-#music {
+#music,
+#missions,
+#paused {
   justify-content: center;
 }
 
+#paused {
+  background: rgb(43 28 18 / 0.4);
+}
+
 #board .panel,
-#music .panel {
+#music .panel,
+#missions .panel,
+#paused .panel {
   max-height: 100%;
 }
 
-#music .panel {
+#music .panel,
+#missions .panel,
+#paused .panel {
   overflow-y: auto;
   touch-action: pan-y;
 }
 
-#music h2 {
+#music h2,
+#missions h2,
+#paused h2 {
   text-align: center;
 }
 
@@ -794,26 +992,30 @@ button:disabled {
 }
 
 @media (orientation: landscape) {
-  [data-screen='workshop'] #workshop {
+  [data-screen='workshop'] #workshop,
+  [data-screen='shop'] #shop {
     align-items: flex-end;
     justify-content: center;
   }
 
-  #workshop .panel {
+  #workshop .panel,
+  #shop .panel {
     width: min(42%, 440px);
     max-height: 100%;
     overflow-y: auto;
     touch-action: pan-y;
   }
 
-  #title .actions {
+  #title .actions,
+  #over .actions {
     max-width: none;
   }
 }
 
 /* Small screens: a tighter workshop, so he stays in view. */
 @media (max-height: 760px) and (max-width: 940px) {
-  #workshop .panel {
+  #workshop .panel,
+  #shop .panel {
     gap: 8px;
     padding: 12px;
   }
@@ -840,7 +1042,8 @@ button:disabled {
     padding-block: 10px;
   }
 
-  #workshop .panel {
+  #workshop .panel,
+  #shop .panel {
     scrollbar-width: none;
     gap: 6px;
     padding: 10px;
@@ -864,6 +1067,63 @@ button:disabled {
   .item {
     min-height: 48px;
     padding: 2px 12px;
+  }
+
+  #shop h2 {
+    font-size: 24px;
+    line-height: 1;
+  }
+
+  #purse {
+    font-size: 22px;
+    line-height: 1;
+  }
+
+  #wares > .choices {
+    gap: 4px;
+  }
+
+  .ware {
+    min-height: 44px;
+    line-height: 1.1;
+  }
+
+  .dots {
+    bottom: 8px;
+  }
+
+  .dots b {
+    width: 13px;
+    height: 13px;
+  }
+
+  #buy {
+    min-height: 40px;
+    padding-block: 4px;
+  }
+
+  /* At the side, between the buttons, so they don't hide him. */
+  #hud .goals {
+    position: absolute;
+    top: 66px;
+    left: var(--edge);
+    gap: 4px;
+    margin: 0;
+    padding: 6px 12px;
+    font-size: 15px;
+  }
+
+  #hud .goals li::after {
+    height: 5px;
+  }
+
+  /* All in one row. */
+  #title .actions {
+    gap: 8px;
+  }
+
+  #title .actions button:not(.primary) {
+    padding-inline: 14px;
   }
 
   #scores {
@@ -903,10 +1163,6 @@ button:disabled {
 
   #result {
     font-size: 56px;
-  }
-
-  #over .actions {
-    flex-direction: row;
   }
 
   #save,

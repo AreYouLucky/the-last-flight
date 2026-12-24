@@ -23,7 +23,9 @@ two values and run `npm run dev`.
 
 1. Put this folder in its own GitHub repository.
 2. In [Vercel](https://vercel.com), choose **Add New > Project** and import it.
-   Vercel recognises Vite, so leave the build settings alone.
+   `vercel.json` holds the build settings, so leave them alone. If Vercel suggests
+   **Services** because it found two apps, choose **Vite** instead: one build already
+   makes both, with the game at `/` and the old 2D prototype at `/2d`.
 3. Under **Environment Variables**, add:
 
    | Name | Value |

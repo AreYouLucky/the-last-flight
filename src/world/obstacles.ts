@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Look, Obstacle } from '../flight/course.ts';
+import { type Place, placeAt } from '../flight/places.ts';
 import { PALETTE, ball, hash, join, paint, piece, rod } from './shapes.ts';
 
 /** More than can ever be in sight at once. */
@@ -36,6 +37,15 @@ function rockShape(): THREE.BufferGeometry {
 }
 
 type Solid = Exclude<Look, 'bolt'>;
+
+const tint = (r: number, g: number, b: number) => new THREE.Color().setRGB(r, g, b);
+/** Rock, wood and leaves take on the colours of the place. More than 1 makes them lighter. */
+const TINTS: Record<Place, { rock: THREE.Color; wood: THREE.Color; leaves: THREE.Color }> = {
+  canyon: { rock: tint(1, 1, 1), wood: tint(1, 1, 1), leaves: tint(1, 1, 1) },
+  forest: { rock: tint(0.62, 1.25, 0.7), wood: tint(0.85, 1.05, 0.8), leaves: tint(1.3, 1.15, 0.7) },
+  cave: { rock: tint(0.62, 0.95, 3.4), wood: tint(0.9, 0.9, 1.7), leaves: tint(6, 0.7, 5) },
+  mountain: { rock: tint(0.95, 2, 5), wood: tint(1.5, 1.9, 2.6), leaves: tint(15, 5, 10) },
+};
 
 const SHAPES: Record<Solid, () => THREE.BufferGeometry> = {
   rock: rockShape,
@@ -80,6 +90,7 @@ export class Obstacles {
       const { path, pushed = 0 } = obstacle;
       if (pushed > PUSH_SECONDS) continue;
       const z = at - obstacle.at;
+      const tints = TINTS[placeAt(obstacle.at).place];
       // Pushed bars fly off, away from the middle: trunks up or down, the rest sideways.
       const flung = 45 * (pushed / PUSH_SECONDS) ** 1.5;
       obstacle.bars.forEach((bar, n) => {
@@ -93,7 +104,7 @@ export class Obstacles {
         position.set((bar.ax + bar.bx) / 2 + shiftX, (bar.ay + bar.by) / 2 + shiftY, z);
         turn.setFromUnitVectors(UP, direction.set(dx / length, dy / length, 0));
         spin.setFromAxisAngle(UP, hash(n, Math.round(obstacle.at)) * 6);
-        this.place(this.meshes[bar.look], turn.multiply(spin), size.set(bar.r, length, bar.r));
+        this.place(this.meshes[bar.look], turn.multiply(spin), size.set(bar.r, length, bar.r), bar.look === 'rock' ? tints.rock : tints.wood);
 
         if (bar.look !== 'branch') return;
         // Leaves near the wall end only: the bare tip is the part to watch.
@@ -101,16 +112,20 @@ export class Obstacles {
           const along = 0.12 + i * 0.17;
           const bush = bar.r * (2.3 - i * 0.32);
           position.set(bar.ax + dx * along + shiftX, bar.ay + dy * along + bar.r * 0.4, z);
-          this.place(this.leaves, turn.setFromAxisAngle(UP, i * 2 + n), size.setScalar(bush));
+          this.place(this.leaves, turn.setFromAxisAngle(UP, i * 2 + n), size.setScalar(bush), tints.leaves);
         }
       });
     }
-    for (const mesh of [...Object.values(this.meshes), this.leaves]) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of [...Object.values(this.meshes), this.leaves]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
   }
 
-  private place(mesh: THREE.InstancedMesh, rotation: THREE.Quaternion, scale: THREE.Vector3): void {
+  private place(mesh: THREE.InstancedMesh, rotation: THREE.Quaternion, scale: THREE.Vector3, tone: THREE.Color): void {
     if (mesh.count >= mesh.instanceMatrix.count) return;
     mesh.setMatrixAt(mesh.count, matrix.compose(position, rotation, scale));
+    mesh.setColorAt(mesh.count, tone);
     mesh.count += 1;
   }
 }

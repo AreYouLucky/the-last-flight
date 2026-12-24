@@ -19,7 +19,7 @@ export interface Bar {
 
 /** An animal, an arrow or a burning log. It moves, and is at (x, y) at the moment he reaches it. */
 export interface Flyer {
-  look: 'bird' | 'bat' | 'blaze' | 'piranha' | 'arrow';
+  look: 'bird' | 'bat' | 'blaze' | 'piranha' | 'arrow' | 'feather' | 'eagle';
   x: number;
   y: number;
   r: number;
@@ -29,9 +29,9 @@ export interface Flyer {
   often: number;
   /** How far it flies sideways for each metre he comes closer. */
   dash?: number;
-  /** A piranha leaps out of the water, and an arrow is shot, when he is this many metres away. */
+  /** A piranha leaps out of the water, and an arrow or feather is shot, when he is this many metres away. */
   starts?: number;
-  /** Where an arrow is shot from. */
+  /** Where an arrow or a feather is shot from, and where the eagle starts to swoop. */
   from?: { x: number; y: number };
 }
 
@@ -47,6 +47,8 @@ export interface Obstacle {
   struck?: boolean;
   /** Archers on their watchtowers. They only shoot: he can't reach them. */
   goblins: { x: number; y: number }[];
+  /** Part of the eagle's attack, with the number of attacks still to come after this one. */
+  eagle?: { left: number };
   /** Set on the first of its kind, to announce it. */
   debut?: string;
   /** True if it already cost him a clone. It can't hurt him twice. */
@@ -71,7 +73,7 @@ export function flyerAt(flyer: Flyer, ahead: number): { x: number; y: number } {
   return { x: x + weaveX * Math.sin(ahead * often) + dash * ahead, y: y + weaveY * Math.sin(ahead * often * 1.6) };
 }
 
-const { difficulty, bounds, course, hitRadius, joins, strike } = TUNING;
+const { difficulty, bounds, course, eagle, hitRadius, joins, strike } = TUNING;
 
 /** Bars start behind the canyon walls. */
 const WALL = 17;
@@ -268,6 +270,27 @@ const arrows: Flock = (x, y, clearance, random) => {
   ));
 };
 
+/** What the eagle does, in turn: throw feathers, or swoop at him. */
+const ATTACKS = ['feathers', 'feathers', 'swoop', 'feathers', 'swoop', 'feathers', 'swoop'] as const;
+export const EAGLE_ATTACKS = ATTACKS.length;
+const EAGLE_SIZE = 1.7;
+
+/** Feathers like daggers, thrown by the eagle. */
+const feathers = (count: number, x: number, y: number, clearance: number, from: { x: number; y: number }, random: Random): Flyer[] =>
+  spread(count, 2.2, x, y, clearance + 0.4 + 0.75, random).map((spot) => (
+    { look: 'feather', r: 0.4, ...spot, weaveX: 0, weaveY: 0, often: 0, starts: eagle.ahead, from }
+  ));
+
+/** The eagle itself. It aims at the last way through, so staying there is a bad idea. */
+function swoop(x: number, y: number, clearance: number, from: { x: number; y: number }, last: { x: number; y: number }): Flyer {
+  const space = clearance + EAGLE_SIZE + 0.7;
+  const away = Math.hypot(last.x - x, last.y - y);
+  // Straight up from the way through, if that is just where he was.
+  const [wayX, wayY] = away < 0.1 ? [0, 1] : [(last.x - x) / away, (last.y - y) / away];
+  const far = Math.max(space, away);
+  return { look: 'eagle', r: EAGLE_SIZE, x: x + wayX * far, y: y + wayY * far, weaveX: 0, weaveY: 0, often: 0, starts: eagle.ahead, from };
+}
+
 interface Kind {
   /** The score it joins at. */
   from: number;
@@ -308,11 +331,19 @@ export class Course {
   /** How many kinds have turned up. */
   private known = FIRST_KINDS;
   private paired = false;
+  /** The eagle's attacks still to make, and the score it comes back at. */
+  private attacks = 0;
+  private nextEagle: number = eagle.first;
   private lastAt = 0;
 
   constructor(handling: Handling, random: Random = Math.random) {
     this.handling = handling;
     this.random = random;
+  }
+
+  /** Sends the eagle away before it is done. */
+  chaseOffEagle(): void {
+    this.attacks = 0;
   }
 
   /** Distance of the obstacle that `next()` will return. */
@@ -341,6 +372,8 @@ export class Course {
     this.x = pick(this.x, handling.sideSpeed - trouble.push, -PATH_SIDE, PATH_SIDE);
     this.y = pick(this.y, handling.climbSpeed * slowed - trouble.lift, PATH_LOW, PATH_HIGH);
 
+    if (this.attacks > 0) return this.attack(at, clearance, before);
+
     // Never the same kind twice in a row.
     const kinds = KINDS.filter(({ from }) => from <= score).length;
     let index = Math.floor(random() * (kinds - 1));
@@ -368,6 +401,12 @@ export class Course {
       if (!this.paired) debut = 'Double trouble!';
       this.paired = true;
     }
+    if (score >= this.nextEagle) {
+      this.nextEagle = score + eagle.every;
+      this.attacks = ATTACKS.length;
+      // Some empty sky, for the eagle to arrive in.
+      this.nextAt += spacingAt(at) * handling.speed * 1.5;
+    }
     return {
       at,
       path: { x, y },
@@ -377,6 +416,34 @@ export class Course {
       debut,
       goblins: [...new Set(flyers.flatMap(({ from }) => from ?? []))],
       pickups: pickupsBetween(before, { at, x, y }, random),
+    };
+  }
+
+  /** One attack of the eagle, built around the way through like any other obstacle. */
+  private attack(at: number, clearance: number, before: { at: number; x: number; y: number }): Obstacle {
+    const { x, y, random, handling } = this;
+    const turn = ATTACKS.length - this.attacks;
+    this.attacks -= 1;
+    const gap = spacingAt(at) * handling.speed;
+    const swoops = ATTACKS[turn] === 'swoop';
+    // After a swoop it needs time to get in front of him again.
+    this.nextAt = at + gap * (swoops ? 2 : 1);
+    this.lastAt = at;
+    const from = { x: (random() * 2 - 1) * 5, y: bounds.high - 1 - random() * 2 };
+    const thrown = feathers(swoops ? 4 : 6, x, y, clearance, from, random);
+    return {
+      at,
+      path: { x, y },
+      bars: [],
+      flyers: swoops ? [swoop(x, y, clearance, from, before), ...thrown] : thrown,
+      strikes: eagle.ahead,
+      eagle: { left: this.attacks },
+      debut: turn === 0 ? 'Giant eagle!' : undefined,
+      goblins: [],
+      // A firework to ram it with, just before the first swoop.
+      pickups: turn === 1
+        ? [{ kind: 'firework', at: (before.at + at) / 2, x: (before.x + x) / 2, y: (before.y + y) / 2, to: { x, y } }]
+        : pickupsBetween(before, { at, x, y }, random),
     };
   }
 }

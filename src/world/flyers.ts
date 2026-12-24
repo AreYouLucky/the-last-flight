@@ -44,6 +44,14 @@ const arrow = () => join(
   piece(box(3.2, 0.03, 0.03), 0xffffff, { at: [-4, 0, 0] }),
 );
 
+/** One of the eagle's feathers, as sharp as a dagger. It points along x, with its tip at the origin. */
+const quill = () => join(
+  ...[0, Math.PI / 2].map((turn) => piece(ball(0.5, 1), 0x8a5c36, { at: [-1.35, 0, 0], turn: [turn, 0, 0], size: [2, 0.62, 0.12] })),
+  ...[0, Math.PI / 2].map((turn) => piece(ball(0.4, 1), 0xfff0cf, { at: [-1.75, 0, 0], turn: [turn, 0, 0], size: [1.5, 0.75, 0.16] })),
+  piece(cone(0.17, 0.75, 4), 0xff5a2a, { at: [-0.2, 0, 0], turn: [0, 0, -Math.PI / 2] }),
+  piece(box(3, 0.05, 0.05), 0xffffff, { at: [-4, 0, 0] }),
+);
+
 /** A goblin with a bow on a watchtower. The origin is where his arrows leave. */
 const goblin = () => {
   const skin = 0x7dbb3f;
@@ -79,6 +87,7 @@ export class Flyers {
   private readonly fish: THREE.InstancedMesh;
   private readonly arrows: THREE.InstancedMesh;
   private readonly goblins: THREE.InstancedMesh;
+  private readonly quills: THREE.InstancedMesh;
   private readonly logs: THREE.InstancedMesh;
 
   constructor() {
@@ -96,6 +105,7 @@ export class Flyers {
     this.fish = make(piranha(), MOST);
     this.arrows = make(arrow(), MOST);
     this.goblins = make(goblin(), 24);
+    this.quills = make(quill(), MOST);
     this.logs = make(join(
       piece(rod(0.42, 0.42, 2, 8), 0x3a2216, { turn: [0, 0, Math.PI / 2] }),
       ...[-1, 1].map((side) => piece(rod(0.36, 0.36, 0.06, 8), 0xff8a2a, { at: [side, 0, 0], turn: [0, 0, Math.PI / 2] })),
@@ -130,7 +140,7 @@ export class Flyers {
   }
 
   update(obstacles: readonly Obstacle[], at: number, time: number, hazards: Hazards): void {
-    const others = [this.logs, this.fish, this.arrows, this.goblins];
+    const others = [this.logs, this.fish, this.arrows, this.goblins, this.quills];
     for (const mesh of others) mesh.count = 0;
     const place = (mesh: THREE.InstancedMesh) => {
       if (mesh.count >= mesh.instanceMatrix.count) return;
@@ -163,6 +173,19 @@ export class Flyers {
           root.rotation.set(0, side < 0 ? Math.PI : 0, over ** 3 * 0.9 + Math.sin(time * 24 + i) * 0.12);
           root.scale.setScalar(1.15);
           place(this.fish);
+          root.scale.setScalar(1);
+          return;
+        }
+        // The eagle is drawn in eagle.ts.
+        if (flyer.look === 'eagle') return;
+        if (flyer.look === 'feather') {
+          const starts = flyer.starts ?? 1;
+          if (ahead > starts || obstacle.passed) return;
+          const next = flyerAt(flyer, ahead - 1);
+          root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung, -ahead);
+          root.quaternion.setFromUnitVectors(FORWARD, direction.set(next.x - now.x, next.y - now.y, 1).normalize());
+          root.scale.setScalar(1.35);
+          place(this.quills);
           root.scale.setScalar(1);
           return;
         }

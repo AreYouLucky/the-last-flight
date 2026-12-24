@@ -8,6 +8,9 @@ const STORY = 'chicken-3d.story-seen';
 const KIT = 'chicken-3d.kit';
 const NAME = 'chicken-3d.name';
 const PLAYER = 'chicken-3d.player';
+const WARDROBE = 'chicken-3d.wardrobe';
+const MISSIONS = 'chicken-3d.missions';
+const HOME = 'chicken-3d.been-home';
 const TRACK = 'chicken-3d.track';
 const SOUND = 'chicken-3d.sound';
 
@@ -40,13 +43,7 @@ export function playerId(): string {
 export const loadName = () => read(NAME) ?? '';
 export const saveName = (name: string) => write(NAME, name);
 
-export function loadKit(): Kit {
-  try {
-    return readKit(JSON.parse(read(KIT) ?? 'null'));
-  } catch {
-    return readKit(null);
-  }
-}
+export const loadKit = (): Kit => readKit(readJson(KIT));
 export const saveKit = (kit: Kit) => write(KIT, JSON.stringify(kit));
 
 export function loadBest(): number {
@@ -58,5 +55,20 @@ export const soundOn = () => read(SOUND) !== 'off';
 export const saveSound = (on: boolean) => write(SOUND, on ? 'on' : 'off');
 export const loadTrack = () => read(TRACK);
 export const saveTrack = (id: string) => write(TRACK, id);
+/** Anything that was saved as JSON, or null if there is nothing usable. */
+function readJson(key: string): unknown {
+  try {
+    return JSON.parse(read(key) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+export const loadWardrobe = () => readJson(WARDROBE);
+export const saveWardrobe = (state: unknown) => write(WARDROBE, JSON.stringify(state));
+export const loadMissions = () => readJson(MISSIONS);
+export const saveMissions = (state: unknown) => write(MISSIONS, JSON.stringify(state));
+/** True once he has joined the birds. */
+export const beenHome = () => read(HOME) === 'yes';
+export const markHome = () => write(HOME, 'yes');
 export const storySeen = () => read(STORY) === 'yes';
 export const markStorySeen = () => write(STORY, 'yes');

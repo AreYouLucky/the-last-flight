@@ -1,5 +1,6 @@
 import { COFFEE_URL, GAME_TITLE, TUNING } from './config.ts';
 import type { Direction, Flight, Happening } from './flight/flight.ts';
+import { type Mission, type Missions, missionText } from './flight/missions.ts';
 import { type Conditions, type Sky, isWild } from './flight/weather.ts';
 
 const SKY_NAMES: Record<Sky, string> = {
@@ -10,12 +11,13 @@ const GAINS: Record<Happening['kind'], string> = {
   coin: '', gush: 'Wind gush!', smash: 'Smash!', firework: 'Firework!', fire: '',
   push: 'Push all!', clone: 'Clones!', rebirth: 'Rebirth ready', reborn: 'Reborn!', strike: '',
   swap: 'A clone takes over!', close: 'Close call!', debut: '', weather: '',
+  won: '', place: '', home: '',
 };
 
 /** What makes him stronger. */
 export const isPower = (kind: Happening['kind']) => kind === 'push' || kind === 'clone' || kind === 'rebirth' || kind === 'firework';
 
-export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'flying' | 'crashed' | 'over';
+export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'shop' | 'missions' | 'ending' | 'flying' | 'paused' | 'ready' | 'crashed' | 'over';
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -41,6 +43,7 @@ export const ui = {
   over: find('#over'),
   fire: find<HTMLButtonElement>('#fire'),
   sound: find<HTMLButtonElement>('#sound'),
+  resume: find<HTMLButtonElement>('#resume'),
 
   setup(): void {
     document.title = GAME_TITLE;
@@ -55,6 +58,8 @@ export const ui = {
     if (screen !== 'crashed') write('#gain', '');
     write('#alert', '');
     write('#power', '');
+    write('#finished', '');
+    write('#count', '');
   },
   caption(text: string): void {
     const caption = find('#caption');
@@ -69,21 +74,71 @@ export const ui = {
     const label = find('#sky');
     if (label.textContent !== (SKY_NAMES[sky] && text)) label.textContent = SKY_NAMES[sky] && text;
   },
-  /** Calls out a new danger. */
-  alert(text: string): void {
+  /** Calls out a new danger, or something `good`. */
+  alert(text: string, good = false): void {
     write('#alert', text);
+    find('#alert').toggleAttribute('data-good', good);
     restart(find('#alert'));
   },
   /** Calls out a change in the weather. */
   weather(sky: Sky): void {
     if (sky !== 'clear') this.alert(`${SKY_NAMES[sky]}!${isWild(sky) ? ` Coins ×${TUNING.wildCoins}` : ''}`);
   },
+  /** The three missions, on every screen that lists them. */
+  missions(missions: Missions): void {
+    for (const list of document.querySelectorAll('.goals')) {
+      list.replaceChildren(...missions.active.map((mission) => {
+        const line = document.createElement('li');
+        const text = document.createElement('span');
+        text.textContent = missionText(mission);
+        const progress = document.createElement('b');
+        progress.textContent = `${mission.have.toLocaleString('en')} / ${mission.need.toLocaleString('en')}`;
+        line.style.setProperty('--done', `${(mission.have / mission.need) * 100}%`);
+        line.append(text, progress);
+        return line;
+      }));
+    }
+    const { total, reward } = missions;
+    write('#missions-note', `${total === 0 ? '' : `${total} done. `}The next one earns ${reward} coins for the shop.`);
+  },
+  /** Calls out a finished mission. */
+  finished(mission: Mission, reward: number): void {
+    write('#finished', `${missionText(mission)}: done! +${reward} coins`);
+    restart(find('#finished'));
+  },
+  /** What is shown at the start of a flight: how to steer for a new player, or else his missions. */
+  takeOff(isNew: boolean): void {
+    write('#hint', isNew ? 'Hold a direction to steer. Fly through the gaps!' : '');
+    find('#goals').hidden = isNew;
+    restart(find('#hint'));
+    restart(find('#goals'));
+  },
+  /** After a pause they would only be in the way. */
+  clearTakeOff(): void {
+    write('#hint', '');
+    find('#goals').hidden = true;
+  },
+  /** The ending can be watched again once he has been there. */
+  endingSeen(seen: boolean): void {
+    find('#to-ending').hidden = !seen;
+  },
+  /** Shows the countdown. True if the number is new. */
+  count(number: number): boolean {
+    if (find('#count').textContent === String(number)) return false;
+    write('#count', String(number));
+    restart(find('#count'));
+    return true;
+  },
+  earned(coins: number, purse: number): void {
+    write('#earned', `+${coins.toLocaleString('en')} ${coins === 1 ? 'coin' : 'coins'}, ${purse.toLocaleString('en')} in all`);
+  },
   /** The numbers at the top, and the firework button. */
-  score({ points, metres, fireworks, boost, clones, sides, rebirth }: Flight): void {
+  score({ points, metres, fireworks, boost, clones, sides, rebirth, eagle }: Flight): void {
     write('#points', points.toLocaleString('en'));
     write('#metres', `${metres.toLocaleString('en')} m`);
     write('#fireworks', String(fireworks));
     write('#clones', clones > 0 ? `${sides.length} ${sides.length === 1 ? 'clone' : 'clones'}, ${Math.ceil(clones)} s` : '');
+    write('#eagle', eagle === null ? '' : `Eagle: ${eagle} to go`);
     write('#rebirth', rebirth ? 'Rebirth ready' : '');
     find<HTMLButtonElement>('#fire').dataset.state = boost > 0 ? 'burning' : fireworks > 0 ? 'ready' : 'empty';
   },
@@ -102,11 +157,12 @@ export const ui = {
       label.textContent = points > 0 ? `Best ${points.toLocaleString('en')} points` : '';
     }
   },
-  result({ points, metres, coins }: Flight, isBest: boolean): void {
+  result({ points, metres, coins, crashed }: Flight, isBest: boolean): void {
     find('#result').textContent = points.toLocaleString('en');
     find('#tally').textContent = `points: ${metres.toLocaleString('en')} m, ${coins} ${coins === 1 ? 'coin' : 'coins'}`;
     this.over.toggleAttribute('data-best', isBest);
-    find('#verdict').textContent = isBest ? 'Your best flight yet!' : 'His last flight. Until he builds better wings.';
+    find('#verdict').textContent = isBest ? 'Your best flight yet!'
+      : crashed ? 'His last flight. Until he builds better wings.' : 'He turned round and flew home.';
   },
 };
 

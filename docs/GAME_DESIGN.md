@@ -26,20 +26,32 @@ title screen.
 
 Every flight is his "last flight", until he goes back and builds better wings.
 
+**The ending.** The first time he flies 5 km, the flight stops for a short scene: the
+birds he used to look up to come to fly beside him, and then follow him. The flight
+goes on after a countdown, 500 points richer. The scene can be watched again from the
+title screen.
+
 ## Controls
 
 | Action | Phone | Desktop | Built |
 | --- | --- | --- | --- |
 | Steer left, right, up, down and diagonally | Round direction pad | Arrow keys or W A S D | Yes |
 | Light a firework | Firework button | Space or Enter | Yes |
+| Pause | Button at the top right | P or Escape | Yes |
 
 Let go and he glides level, slowly sinking.
+
+The game also pauses by itself when the page is hidden, such as during a phone call. It goes
+on after a countdown from three. Stopping from the pause screen keeps the points and coins.
 
 ## Structure of a flight
 
 One endless flight. It gets faster and the gaps get tighter. The score is points:
-one for each metre, plus what he collects and smashes. The scenery will change along the way: canyon (built), then
-forest, storm and cave.
+one for each metre, plus what he collects and smashes.
+
+The place changes every 700 metres: **canyon, forest, cave, snowy mountain**, then the
+canyon again. Each has its own land, light, air and river, and rocks and trunks take on its colours.
+There is no weather in the cave, but he sees a little less far.
 
 Obstacles so far: rock columns, fallen trunks, stone gateways, and trees leaning
 in from the walls. Some fallen trunks burn, which is only for show.
@@ -60,6 +72,13 @@ A **close call**, passing something with less than 60 cm to spare, is worth 15 p
 
 There is always a way through that the steering can reach.
 
+### The giant eagle
+
+It comes at about 1,500 points, and again 2,500 points after each visit. It flies ahead of him and makes
+seven attacks: feathers thrown like daggers, and swoops aimed at where he just was. A
+firework hangs in the air before the first swoop. Surviving all seven, or smashing into the
+eagle with a firework, is worth 300 points.
+
 ## In the air
 
 | Pickup | What it does | Points |
@@ -71,10 +90,24 @@ There is always a way through that the steering can reach.
 | Purple pair of eggs | **Clone**: two see-through clones fly beside him for 12 seconds. They collect things too. If he crashes he becomes one of them, so two clones are two more chances until they leave | |
 | Red egg with wings | **Rebirth**: he carries it until he crashes, then flies on, safe for 2.5 seconds. One at a time | |
 
+## Missions
+
+He has three small goals at a time, such as "Collect 20 coins" or "Fly 300 m in one
+flight". They show at the start of a flight, on the pause screen and on the
+Missions screen. A finished one pays 25 to 100 coins, rising by 5 each time, and a new one takes its place. Each kind gets
+harder every time. All but the flight distance add up over several flights. They pay coins, not
+points, so the leaderboard stays fair.
+
+## Shop
+
+Coins he collects are kept, and buy **looks**: hats, feather colours and
+firework trails, for 60 to 600 coins. Everything can be tried on first. Looks never change how he flies, and all equipment
+stays free. Missions, coins and looks are saved in the browser only.
+
 ## Sound
 
-The music and the coins are from OpenGameArt. Their licence is CC0: free to use, also
-commercially, without credit.
+The music and the coins are from OpenGameArt, and the hen is from Freesound. Their licence
+is CC0: free to use, also commercially, without credit.
 
 | File in `src/sound` | Made from |
 | --- | --- |
@@ -84,6 +117,7 @@ commercially, without credit.
 | `tracks/chest-of-adventure.mp3` | [Chest of Adventure](https://opengameart.org/content/chest-of-adventure) by Eldritch Grim |
 | `coin.wav` | [Coin Drop](https://opengameart.org/content/coin-drop) by Vinrax |
 | `coins.wav` | [Purchasing Sound Effect](https://opengameart.org/content/purchasing-sound-effect) by Spring Spring |
+| `hen.wav` | Six clucks and four squawks cut from the MP3 of [Chicken Alarm Call](https://freesound.org/people/Rudmer_Rotteveel/sounds/316921/) by Rudmer_Rotteveel |
 
 The player picks one of the four tracks on the Music screen. GrassLands, the calmest,
 plays until then. Each is cut to loop, and only the chosen one is downloaded. The list,
@@ -93,6 +127,12 @@ The music is low and muffled on the menus, opens up in flight, and sinks away af
 crash. A coin is a recording with the ring of metal added, higher for each coin in a
 row. Every power has rising notes, then a sound of its own. These and the other
 sound effects are made by the game itself, in `effects.ts`.
+
+The chicken's clucks and squawks are a real hen (`hen.ts`), mixed in a new order and pitch each
+time. The game makes only his crowing itself (`call` in `synth.ts`), and his whole voice until
+the recording has loaded. He clucks to himself on the menus and
+in flight, squawks as he takes off, panics when the eagle comes, cries out when he
+crashes, and crows for a new best, a beaten eagle, a rebirth and the ending.
 
 ## Equipment
 
@@ -144,11 +184,6 @@ best. No account: saving is optional and asks only for a nickname.
 For now one hit ends the flight and the wings fly apart. Later the wings take
 **three hits**: they crack, they lose pieces, then they break.
 
-## Collecting (later)
-
-Coins only give points for now. They could later buy repairs, fireworks or extra
-colours.
-
 ## More power-ups (later)
 
 **Glue**, which repairs a wing, once wings can be damaged.
@@ -160,8 +195,8 @@ colours.
 2. **Workshop, weather and leaderboard.** Built. The leaderboard needs its Supabase
    project before others can use it.
 3. **Coins, fireworks, power-ups, birds and bats.** Built.
-4. **Wing damage and something to spend coins on.**
-5. **More scenery**, and a more detailed chicken made in Blender if the
+4. **Missions, pause, the eagle, four places, the shop and the ending.** Built.
+5. **Wing damage**, and a more detailed chicken made in Blender if the
    one drawn by code is not enough.
 6. **Launch.** Web first, then Android and iOS.
 
@@ -170,4 +205,3 @@ colours.
 ## Still open
 
 - The final name
-- What coins can buy

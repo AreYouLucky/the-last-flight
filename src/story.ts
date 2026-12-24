@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CLIFF_HEIGHT, STANDING_HEIGHT, TAKE_OFF, TUNING } from './config.ts';
 import type { EffectName } from './sound/effects.ts';
-import { DUST, FEATHERS, SPARKS } from './world/particles.ts';
+import { BANG, DUST, FEATHERS, GLITTER, SPARKS } from './world/particles.ts';
 import { clamp, lerp, smooth } from './world/shapes.ts';
 import type { Stage } from './world/stage.ts';
 
@@ -38,13 +38,18 @@ export function standAtCliff(stage: Stage): void {
   chicken.rockets.visible = false;
   stage.showClones(0, 0);
   stage.flock.group.visible = false;
+  stage.flock.join(false);
+  stage.eagle.hide();
   stage.particles.clear();
   chicken.reset();
   chicken.equipped = true;
   chicken.root.position.set(0, STAND, TAKE_OFF);
 }
 
-/** How the chicken came to have wings: a few short scenes before the first flight. */
+/** `beginning` is how he came to have wings. `ending` is how he joins the birds. */
+export type Script = 'beginning' | 'ending';
+
+/** A few short scenes. */
 export class Story {
   caption = '';
   done = false;
@@ -54,10 +59,12 @@ export class Story {
   private shot = -1;
   private t = 0;
 
-  constructor(stage: Stage, play: (sound: EffectName) => void) {
+  constructor(stage: Stage, play: (sound: EffectName) => void, script: Script = 'beginning') {
     this.stage = stage;
     this.play = play;
-    this.shots = [this.wish(), this.fall(), this.plan(), this.build(), this.edge()];
+    this.shots = script === 'beginning'
+      ? [this.wish(), this.fall(), this.plan(), this.build(), this.edge()]
+      : [this.meet(), this.beside(), this.lead()];
     this.next();
   }
 
@@ -228,5 +235,83 @@ export class Story {
         stage.shift(0, RAISE * (1 - swing));
       },
     };
+  }
+
+  /** One scene of the ending. `lag` is how far the birds are behind him, from first to last. */
+  private together(caption: string, seconds: number, begin: number, lag: [number, number], film: (t: number, share: number) => void): Shot {
+    const { stage } = this;
+    const { chicken, flock } = stage;
+    return {
+      caption,
+      seconds,
+      start: () => {
+        stage.indoors = false;
+        stage.conditions = undefined;
+        stage.show([], []);
+        stage.showClones(0, 0);
+        chicken.reset();
+        chicken.equipped = true;
+        chicken.rockets.visible = false;
+        flock.group.visible = true;
+        flock.join(true);
+      },
+      play: (t) => {
+        stage.at = TUNING.home + (begin + t) * 26;
+        const share = smooth(t, 0, seconds);
+        const y = 13 + Math.sin((begin + t) * 0.9) * 0.4;
+        chicken.root.position.set(0, y, 0);
+        chicken.body.rotation.set(0.04, 0, Math.sin((begin + t) * 0.7) * 0.12);
+        Object.assign(chicken.pose, { fold: 0, strength: 0.4, flap: 6, twist: 0.35, tuck: 1 });
+        flock.group.position.set(0, y + 0.5 + Math.sin(t * 1.1) * 0.25, lerp(lag[0], lag[1], share));
+        film(t, share);
+      },
+    };
+  }
+
+  private meet(): Shot {
+    const { stage } = this;
+    const { chicken } = stage;
+    return this.together('Five kilometres from home, he heard wings behind him.', 5, 0, [26, 4], (t) => {
+      // He looks over his shoulder.
+      chicken.head.rotation.set(0, 1.1 * smooth(t, 1, 1.8) * (1 - smooth(t, 3.6, 4.4)), 0);
+      from.set(3.2, 14.6, -7.5);
+      target.set(0, 13.4, 1);
+      stage.look(from, target, Math.sqrt(stage.stepBack));
+    });
+  }
+
+  private beside(): Shot {
+    const { stage } = this;
+    const { chicken, particles } = stage;
+    let called = false;
+    return this.together('The birds he had always looked up to were flying at his side.', 5.5, 5, [2, -2.6], (t, share) => {
+      chicken.head.rotation.set(0.1, lerp(0.8, -0.8, smooth(t, 1.2, 3.8)), 0);
+      if (t > 2.6 && !called) {
+        called = true;
+        this.play('proud');
+        particles.burst(chicken.root.position, GLITTER);
+      }
+      // From the front, so all their faces can be seen.
+      from.set(lerp(-3.5, 2.5, share), 15.2, -9.5);
+      target.set(0, 13.2, 0);
+      stage.look(from, target, stage.stepBack ** 1.7);
+    });
+  }
+
+  private lead(): Shot {
+    const { stage } = this;
+    const { particles } = stage;
+    let bangs = 0;
+    return this.together('He never learned to fly like them. He flew like himself. And they followed.', 7.5, 10.5, [-2.6, 1.4], (t, share) => {
+      if (t > 1.6 + bangs * 0.9 && bangs < 6) {
+        const spot = new THREE.Vector3((bangs % 2 ? 1 : -1) * (5 + bangs), 17 + (bangs % 3) * 1.5, -16);
+        for (const burst of BANG) particles.burst(spot, burst);
+        if (bangs === 0) this.play('home');
+        bangs += 1;
+      }
+      from.set(lerp(2, 0, share), lerp(15, 18.5, share), lerp(9, 17, share));
+      target.set(0, 13.6, -6);
+      stage.look(from, target);
+    });
   }
 }
