@@ -44,7 +44,8 @@ Let go and he glides level, slowly sinking.
 Swiping and tilting steer more the further the finger slides or the phone leans. Fully over
 is the same as a direction button, so no way of steering is faster than another. A quick
 flick carries on for a moment. However the phone is held at take-off, or after a pause,
-counts as level. A swipe wins over tilting, so it also helps when there is no motion sensor.
+counts as level. The sensitivity setting changes how far to slide or lean for a full turn,
+never how fast he turns at most. A swipe wins over tilting, so it also helps when there is no motion sensor.
 
 The game also pauses by itself when the page is hidden, such as during a phone call. It goes
 on after a countdown from three. Stopping from the pause screen keeps the points and coins.
@@ -111,8 +112,9 @@ stays free. Missions, coins and looks are saved in the browser only.
 
 ## Sound
 
-The music and the coins are from OpenGameArt, and the hen is from Freesound. Their licence
-is CC0: free to use, also commercially, without credit.
+The music is from OpenGameArt and FreePD, the coins are from OpenGameArt, and the hen is
+from Freesound. Their licence is CC0: free to use, also commercially, without credit. FreePD
+has closed, so its tracks come from a copy on the Internet Archive.
 
 | File in `src/sound` | Made from |
 | --- | --- |
@@ -120,13 +122,23 @@ is CC0: free to use, also commercially, without credit.
 | `tracks/overworld.mp3` | RPG Overworld, from [2 Whimsical RPG Themes](https://opengameart.org/content/2-whimsical-rpg-themes) by KarateStudios |
 | `tracks/rising-moon.mp3` | [Fantasy: Rising Moon](https://opengameart.org/content/fantasy-rising-moon) by RandomMind |
 | `tracks/chest-of-adventure.mp3` | [Chest of Adventure](https://opengameart.org/content/chest-of-adventure) by Eldritch Grim |
+| `tracks/inventing-flight.mp3` | Inventing Flight, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
+| `tracks/nomadic-sunset.mp3` | Nomadic Sunset, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
+| `tracks/connecting-rainbows.mp3` | Connecting Rainbows, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
+| `tracks/goldcrest.mp3` | Goldcrest, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
+| `tracks/magic-in-the-garden.mp3` | Magic in the Garden, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
+| `tracks/energizing.mp3` | Energizing, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
+| `tracks/neptunian-princess.mp3` | Neptunian Princess, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
+| `tracks/parhelion.mp3` | Parhelion, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
 | `coin.wav` | [Coin Drop](https://opengameart.org/content/coin-drop) by Vinrax |
 | `coins.wav` | [Purchasing Sound Effect](https://opengameart.org/content/purchasing-sound-effect) by Spring Spring |
 | `hen.wav` | Six clucks and four squawks cut from the MP3 of [Chicken Alarm Call](https://freesound.org/people/Rudmer_Rotteveel/sounds/316921/) by Rudmer_Rotteveel |
 
-The player picks one of the four tracks on the Music screen. GrassLands, the calmest,
-plays until then. Each is cut to loop, and only the chosen one is downloaded. The list,
-the loops and the names are in `tracks.ts`.
+The music changes for every flight: the **Mix** plays all tracks in a random order, never
+the same one twice in a row. The next one loads while the score is shown, so it is ready at
+take-off. On the Music screen the player can pick one track to keep instead. Each is cut to
+loop, and is only downloaded when it is its turn. The list, the loops and the names are in
+`tracks.ts`.
 
 The music is low and muffled on the menus, opens up in flight, and sinks away after a
 crash. A coin is a recording with the ring of metal added, higher for each coin in a

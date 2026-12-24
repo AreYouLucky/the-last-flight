@@ -8,8 +8,8 @@ import { type Looks, Wardrobe, wareIn } from './flight/looks.ts';
 import { Missions } from './flight/missions.ts';
 import { MusicScreen } from './music-screen.ts';
 import {
-  beenHome, knowsSteering, loadBest, loadKit, loadMissions, loadSteering, loadTrack, loadWardrobe, markHome, markSteering, markStorySeen,
-  saveBest, saveKit, saveMissions, saveSound, saveSteering, saveTrack, saveWardrobe, soundOn, storySeen,
+  beenHome, knowsSteering, loadBest, loadKit, loadMissions, loadSensitivity, loadSteering, loadTrack, loadWardrobe, markHome, markSteering,
+  markStorySeen, saveBest, saveKit, saveMissions, saveSensitivity, saveSound, saveSteering, saveTrack, saveWardrobe, soundOn, storySeen,
 } from './saves.ts';
 import { ShopScreen } from './shop-screen.ts';
 import { Sound } from './sound/sound.ts';
@@ -228,6 +228,7 @@ function settle(): void {
   ui.best(best);
   ui.earned(flight.coins, wardrobe.coins);
   ui.result(flight, isBest);
+  sound.flightOver();
   board.offer({ points: flight.points, metres: flight.metres, seconds: flight.time, kit });
 }
 
@@ -342,14 +343,18 @@ new SteeringScreen(steering, (chosen) => {
   steering = chosen;
   saveSteering(chosen);
   return controls.use(chosen);
+}, loadSensitivity(), (sensitivity) => {
+  controls.sensitivity = sensitivity;
+  saveSensitivity(sensitivity);
 });
+controls.sensitivity = loadSensitivity();
 new WorkshopScreen(kit, changeKit);
 const shop = new ShopScreen(wardrobe, dress, (bought) => {
   saveWardrobe(wardrobe.state);
   sound.play(bought ? 'buy' : 'cluck');
 });
 new MusicScreen(trackCalled(loadTrack()), (track) => {
-  saveTrack(track.id);
+  saveTrack(track?.id ?? null);
   return sound.choose(track);
 });
 

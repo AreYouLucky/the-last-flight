@@ -1,5 +1,5 @@
 import { type Kit, readKit } from './flight/equipment.ts';
-import { STEERINGS, type Steering } from './steering.ts';
+import { NORMAL, SENSITIVITIES, STEERINGS, type Steering } from './steering.ts';
 
 // No game title in the keys, so a rename does not wipe anyone's progress.
 const BEST = 'chicken-3d.best-points';
@@ -12,9 +12,10 @@ const PLAYER = 'chicken-3d.player';
 const WARDROBE = 'chicken-3d.wardrobe';
 const MISSIONS = 'chicken-3d.missions';
 const HOME = 'chicken-3d.been-home';
-const TRACK = 'chicken-3d.track';
+const MUSIC = 'chicken-3d.music';
 const SOUND = 'chicken-3d.sound';
 const STEERING = 'chicken-3d.steering';
+const SENSITIVITY = 'chicken-3d.sensitivity';
 const STEERED = 'chicken-3d.steered-by';
 
 function read(key: string): string | null {
@@ -59,13 +60,19 @@ export const saveSound = (on: boolean) => write(SOUND, on ? 'on' : 'off');
 /** How this player steers, or null if they never chose. */
 export const loadSteering = (): Steering | null => STEERINGS.find(({ id }) => id === read(STEERING))?.id ?? null;
 export const saveSteering = (steering: Steering) => write(STEERING, steering);
+export function loadSensitivity(): number {
+  const saved = Number(read(SENSITIVITY) ?? NORMAL);
+  return saved in SENSITIVITIES ? saved : NORMAL;
+}
+export const saveSensitivity = (sensitivity: number) => write(SENSITIVITY, String(sensitivity));
 /** True once this way of steering has been explained. */
 export const knowsSteering = (steering: Steering) => (read(STEERED) ?? '').split(' ').includes(steering);
 export const markSteering = (steering: Steering) => {
   if (!knowsSteering(steering)) write(STEERED, `${read(STEERED) ?? ''} ${steering}`.trim());
 };
-export const loadTrack = () => read(TRACK);
-export const saveTrack = (id: string) => write(TRACK, id);
+/** The track the player picked, or null for the mix. */
+export const loadTrack = () => read(MUSIC);
+export const saveTrack = (id: string | null) => write(MUSIC, id ?? 'mix');
 /** Anything that was saved as JSON, or null if there is nothing usable. */
 function readJson(key: string): unknown {
   try {

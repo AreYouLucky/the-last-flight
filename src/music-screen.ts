@@ -5,19 +5,20 @@ const find = (selector: string) => document.querySelector<HTMLElement>(selector)
 
 /** Where the player picks the music. `onChange` finishes when the new track plays. */
 export class MusicScreen {
-  private chosen: Track;
-  private readonly onChange: (track: Track) => Promise<void>;
+  /** Null is the mix. */
+  private chosen: Track | null;
+  private readonly onChange: (track: Track | null) => Promise<void>;
 
-  constructor(chosen: Track, onChange: (track: Track) => Promise<void>) {
+  constructor(chosen: Track | null, onChange: (track: Track | null) => Promise<void>) {
     this.chosen = chosen;
     this.onChange = onChange;
     this.draw();
   }
 
-  private async pick(track: Track): Promise<void> {
+  private async pick(track: Track | null): Promise<void> {
     this.chosen = track;
     this.draw();
-    find(`#tracks [data-pick="${track.id}"]`).focus();
+    find(`#tracks [data-pick="${track?.id ?? 'mix'}"]`).focus();
     const note = find('#music-note');
     note.textContent = 'Loading…';
     let result = '';
@@ -30,10 +31,11 @@ export class MusicScreen {
   }
 
   private draw(): void {
-    find('#tracks').replaceChildren(radios('Music', TRACKS.map((track) => {
+    find('#tracks').replaceChildren(radios('Music', [null, ...TRACKS].map((track) => {
       const button = make('button', 'item');
-      button.append(make('strong', '', track.name), make('span', '', `${track.about}. By ${track.by}`));
-      return { button, id: track.id, chosen: track === this.chosen, pick: () => void this.pick(track) };
+      const [name, about] = track ? [track.name, `${track.about}. By ${track.by}`] : ['Mix', 'Another track for every flight'];
+      button.append(make('strong', '', name), make('span', '', about));
+      return { button, id: track?.id ?? 'mix', chosen: track === this.chosen, pick: () => void this.pick(track) };
     })));
   }
 }

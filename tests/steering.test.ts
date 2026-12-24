@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FIRST_KIT } from '../src/flight/equipment.ts';
 import { Flight } from '../src/flight/flight.ts';
-import { holdOf, lean, Swipe, tiltDirection } from '../src/steering.ts';
+import { holdOf, lean, NORMAL, reachOf, SENSITIVITIES, Swipe, tiltDirection } from '../src/steering.ts';
 
 const near = (value: number, wanted: number, room = 0.01) => assert.ok(Math.abs(value - wanted) <= room, `${value} is not ${wanted}`);
 
@@ -92,4 +92,24 @@ test('steering halfway is gentler than steering fully', () => {
   for (let i = 1; i < steps.length; i += 1) {
     assert.ok(steps[i][0] > steps[i - 1][0] && steps[i][1] > steps[i - 1][1], `step ${i}: ${steps[i]} after ${steps[i - 1]}`);
   }
+});
+
+test('a higher sensitivity needs a smaller move, but never turns him faster', () => {
+  assert.equal(reachOf(NORMAL), 1);
+  const rest = holdOf(45, 0, 0);
+  const turns = SENSITIVITIES.map((_, sensitivity) => {
+    const swipe = new Swipe();
+    swipe.reach = reachOf(sensitivity);
+    swipe.press(1, 200, 200, 0);
+    swipe.move(1, 225, 200);
+    const small = swipe.direction(300).x;
+    swipe.move(1, 400, 200);
+    near(swipe.direction(300).x, 1);
+    assert.equal(tiltDirection(holdOf(45, 80, 0), rest, swipe.reach).x, 1);
+    return [small, tiltDirection(holdOf(45, 10, 0), rest, swipe.reach).x];
+  });
+  for (let i = 1; i < turns.length; i += 1) {
+    assert.ok(turns[i][0] > turns[i - 1][0] && turns[i][1] > turns[i - 1][1], `${SENSITIVITIES[i]}: ${turns[i]} after ${turns[i - 1]}`);
+  }
+  assert.ok(turns[0][0] > 0 && turns[0][1] > 0, 'the lowest still answers');
 });

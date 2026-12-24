@@ -609,10 +609,10 @@ button:focus-visible {
 /* Where a finger landed to steer: a faint ring, with a dot that follows the finger. */
 #stick {
   position: absolute;
-  top: -52px;
-  left: -52px;
-  width: 104px;
-  height: 104px;
+  top: calc(var(--full) * -1);
+  left: calc(var(--full) * -1);
+  width: calc(var(--full) * 2);
+  height: calc(var(--full) * 2);
   border: 2px solid rgb(255 244 220 / 0.4);
   border-radius: 50%;
   pointer-events: none;
@@ -874,6 +874,18 @@ button:focus-visible {
 }
 
 #items > .choices,
+/* Only the list scrolls, so Fly and Back stay in view. */
+#tracks {
+  flex: 0 1 auto;
+  min-height: 0;
+  /* Room for the ring around the chosen button. */
+  margin: -6px;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
 #tracks > .choices {
   display: grid;
   gap: 7px;
@@ -984,7 +996,13 @@ button:focus-visible {
   max-height: 100%;
 }
 
-#music .panel,
+/* The long list stays clear of the buttons in the corner. */
+@media (max-width: 600px) {
+  #music .panel {
+    max-height: calc(100% - 120px);
+  }
+}
+
 #steering .panel,
 #missions .panel,
 #paused .panel {
@@ -1011,8 +1029,29 @@ button:focus-visible {
   text-align: center;
 }
 
+.sensitivity {
+  display: grid;
+  grid-template-columns: auto 1fr 5em;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+}
+
+.sensitivity b {
+  text-align: right;
+}
+
+.sensitivity input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  margin: 0;
+  accent-color: var(--brass);
+  cursor: pointer;
+}
+
 /* Only for touchscreens: a computer has the arrow keys. */
-html:not([data-touch]) :is(#to-steering, #paused .steerings, #paused .steering-note) {
+html:not([data-touch]) :is(#to-steering, #paused .steerings, #paused .steering-note, #paused .sensitivity) {
   display: none;
 }
 
@@ -1256,6 +1295,10 @@ button:disabled {
   #paused .steering-note {
     font-size: 15px;
     line-height: 1.2;
+  }
+
+  #paused .sensitivity input {
+    height: 32px;
   }
 
   /* At the side, between the buttons, so they don't hide him. */

@@ -2,7 +2,7 @@ import { COFFEE_URL, GAME_TITLE, TUNING } from './config.ts';
 import type { Direction, Flight, Happening } from './flight/flight.ts';
 import { type Mission, type Missions, missionText } from './flight/missions.ts';
 import { type Conditions, type Sky, isWild } from './flight/weather.ts';
-import { type Steering, Swipe, Tilt } from './steering.ts';
+import { reachOf, type Steering, Swipe, Tilt } from './steering.ts';
 
 const SKY_NAMES: Record<Sky, string> = {
   clear: '', wind: 'Wind', rain: 'Rain', fog: 'Fog', storm: 'Storm', snow: 'Snow', sand: 'Sandstorm',
@@ -253,6 +253,15 @@ export class Controls {
     if (steering === 'tilt') return this.tilt.start();
     this.tilt.stop();
     return '';
+  }
+
+  /** How little it takes to turn fully by swiping or tilting. */
+  set sensitivity(sensitivity: number) {
+    const reach = reachOf(sensitivity);
+    this.swipe.reach = reach;
+    this.tilt.reach = reach;
+    // The ring shows how far a full turn is.
+    this.stick.style.setProperty('--full', `${this.swipe.full}px`);
   }
 
   /** At take-off: however the phone is held now is level flight. */

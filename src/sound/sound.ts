@@ -4,7 +4,8 @@ import coin from './coin.wav?url';
 import coins from './coins.wav?url';
 import { EFFECTS, type EffectName, clink } from './effects.ts';
 import { loadHen } from './hen.ts';
-import type { Track } from './tracks.ts';
+import { Playlist } from './playlist.ts';
+import { TRACKS, type Track } from './tracks.ts';
 import { type Mood, Music } from './music.ts';
 import { hiss } from './synth.ts';
 
@@ -102,14 +103,18 @@ interface Live {
 export class Sound {
   private live: Live | null = null;
   private on: boolean;
+  private readonly mix = new Playlist(TRACKS);
+  private mixing: boolean;
   private track: Track;
   private mood: Mood = 'quiet';
   private row = 0;
   private lastCoin = 0;
 
-  constructor(on: boolean, track: Track) {
+  /** Without a `track` it plays the mix. */
+  constructor(on: boolean, track: Track | null) {
     this.on = on;
-    this.track = track;
+    this.mixing = track === null;
+    this.track = track ?? this.mix.next();
     const wake = () => this.wake();
     for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, wake, { capture: true });
     document.addEventListener('visibilitychange', () => this.settle());
@@ -125,10 +130,16 @@ export class Sound {
     this.settle();
   }
 
-  /** Finishes when the track plays. Without sound, it is only kept for later. */
-  async choose(track: Track): Promise<void> {
-    this.track = track;
-    await this.live?.music.choose(track);
+  /** Plays one track, or the mix without one. Finishes when it plays. Without sound, it is only kept for later. */
+  async choose(track: Track | null): Promise<void> {
+    this.mixing = track === null;
+    this.track = track ?? this.mix.next();
+    await this.live?.music.choose(this.track);
+  }
+
+  /** After a flight: the mix goes on to another track, so it is ready for the next flight. */
+  flightOver(): void {
+    if (this.mixing) this.choose(null).catch((error) => console.warn(error)); // The old track plays on.
   }
 
   private wake(): void {

@@ -14,6 +14,13 @@ const HINTS: Record<Steering, string> = {
 };
 export const hintFor = (steering: Steering) => HINTS[steering];
 
+/** How far to slide or lean for a full turn, compared with normal. The most sensitive needs the least. */
+const REACHES = [1.7, 1.3, 1, 0.75, 0.55];
+export const SENSITIVITIES = ['Very low', 'Low', 'Normal', 'High', 'Very high'] as const;
+/** A place in `SENSITIVITIES`. */
+export const NORMAL = 2;
+export const reachOf = (sensitivity: number) => REACHES[sensitivity] ?? 1;
+
 /** Steers more the further `value` goes: nothing up to `still`, everything from `full` on. */
 export function lean(value: number, still: number, full: number): number {
   const amount = Math.min(1, Math.max(0, (Math.abs(value) - still) / (full - still)));
@@ -27,12 +34,19 @@ const FLICK = { within: 260, carriesOn: 260 };
 
 /** A finger anywhere on the screen, as a joystick that starts where the finger lands. */
 export class Swipe {
+  /** See `reachOf`. */
+  reach = 1;
   private id: number | null = null;
   private startX = 0;
   private startY = 0;
   private since = 0;
   private until = 0;
   private aimed: Direction = { x: 0, y: 0 };
+
+  /** Pixels from where the finger landed to a full turn. */
+  get full(): number {
+    return SWIPE.full * this.reach;
+  }
 
   /** Where the finger landed, to show it there. */
   get start(): { x: number; y: number } | null {
@@ -55,7 +69,8 @@ export class Swipe {
   move(id: number, x: number, y: number): void {
     if (id !== this.id) return;
     // The start is dragged along, so turning back works at once after a long slide.
-    const { still, full } = SWIPE;
+    const { still } = SWIPE;
+    const { full } = this;
     this.startX = Math.min(x + full, Math.max(x - full, this.startX));
     this.startY = Math.min(y + full, Math.max(y - full, this.startY));
     this.aimed = { x: lean(x - this.startX, still, full), y: lean(this.startY - y, still, full) };
@@ -101,11 +116,11 @@ const ROLL = { still: 2.5, full: 20 };
 const PITCH = { still: 2.5, full: 15 };
 
 /** Steers by how the phone is held now, compared with how it was held at the start. */
-export function tiltDirection(hold: Hold, rest: Hold): Direction {
+export function tiltDirection(hold: Hold, rest: Hold, reach = 1): Direction {
   const turn = (degrees: number) => ((degrees + 540) % 360) - 180;
   return {
-    x: lean(hold.roll - rest.roll, ROLL.still, ROLL.full),
-    y: lean(turn(rest.pitch - hold.pitch), PITCH.still, PITCH.full),
+    x: lean(hold.roll - rest.roll, ROLL.still, ROLL.full * reach),
+    y: lean(turn(rest.pitch - hold.pitch), PITCH.still, PITCH.full * reach),
   };
 }
 
@@ -115,6 +130,8 @@ const PATIENCE = 1200;
 
 /** The phone's motion sensor. */
 export class Tilt {
+  /** See `reachOf`. */
+  reach = 1;
   private hold: Hold | null = null;
   private rest: Hold | null = null;
   private listening = false;
@@ -127,7 +144,7 @@ export class Tilt {
   get direction(): Direction {
     if (!this.listening || !this.hold) return { x: 0, y: 0 };
     this.rest ??= this.hold;
-    return tiltDirection(this.hold, this.rest);
+    return tiltDirection(this.hold, this.rest, this.reach);
   }
 
   /** However the phone is held now is level flight. */
