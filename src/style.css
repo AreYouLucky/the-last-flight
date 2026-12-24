@@ -1,0 +1,916 @@
+@import '@fontsource/caprasimo/400.css';
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/700.css';
+
+:root {
+  --cream: #fff4dc;
+  --bark: #2b1c12;
+  --brass: #f0b53c;
+  --edge: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --top: max(18px, env(safe-area-inset-top));
+  --bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bark);
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+  color: var(--cream);
+  font: 500 20px/1.35 'Alegreya Sans', sans-serif;
+  font-variant-numeric: lining-nums;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Each screen shows only its own section. */
+section {
+  position: absolute;
+  inset: 0;
+  display: none;
+  padding: var(--top) var(--edge) var(--bottom);
+  text-align: center;
+}
+
+[data-screen='story'] #story,
+[data-screen='title'] #title,
+[data-screen='workshop'] #workshop,
+[data-screen='board'] #board,
+[data-screen='music'] #music,
+[data-screen='flying'] #hud,
+[data-screen='crashed'] #hud,
+[data-screen='over'] #over {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+h1,
+#caption,
+#points,
+#result {
+  font-family: 'Caprasimo', serif;
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+button {
+  min-height: 48px;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(43 28 18 / 0.72);
+  color: var(--cream);
+  font: 700 19px/1.2 'Alegreya Sans', sans-serif;
+  cursor: pointer;
+}
+
+button:hover {
+  background: rgb(43 28 18 / 0.88);
+}
+
+button:focus-visible {
+  outline: 3px solid var(--cream);
+  outline-offset: 3px;
+}
+
+.primary {
+  min-width: 190px;
+  min-height: 62px;
+  background: var(--brass);
+  color: var(--bark);
+  font: 400 27px/1 'Caprasimo', serif;
+}
+
+.primary:hover {
+  background: #ffc956;
+}
+
+/* Story: film bars, with the words in the lower one. */
+#story::before,
+#story::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  background: var(--bark);
+}
+
+#story::before {
+  top: 0;
+  height: 9%;
+}
+
+#story::after {
+  bottom: 0;
+  height: 24%;
+}
+
+#caption {
+  position: absolute;
+  z-index: 1;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: min(100% - 40px, 760px);
+  height: 24%;
+  padding-bottom: 26px;
+  font-size: clamp(22px, 3.4vmin + 8px, 34px);
+  line-height: 1.25;
+  animation: appear 0.7s ease-out both;
+}
+
+#skip {
+  position: absolute;
+  z-index: 1;
+  top: calc(9% + 14px);
+  right: var(--edge);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Sound on or off, on every screen but the leaderboard, whose list needs the room. */
+#sound {
+  position: absolute;
+  z-index: 2;
+  top: var(--top);
+  left: var(--edge);
+  width: 48px;
+  padding: 0;
+}
+
+#sound svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: auto;
+}
+
+#sound .on,
+#sound .off {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+#sound[aria-pressed='false'] .on,
+#sound[aria-pressed='true'] .off,
+[data-screen='board'] #sound {
+  display: none;
+}
+
+.coffee {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  color: var(--cream);
+  font-weight: 700;
+  font-size: 18px;
+  text-shadow: 0 1px 0 var(--bark), 0 0 10px rgb(43 28 18 / 0.7);
+  text-underline-offset: 4px;
+}
+
+.coffee:hover {
+  background: rgb(43 28 18 / 0.72);
+}
+
+.coffee:focus-visible {
+  outline: 3px solid var(--cream);
+  outline-offset: 2px;
+}
+
+.coffee svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+}
+
+#title {
+  justify-content: space-between;
+}
+
+#name {
+  margin-top: 5vh;
+  font-size: clamp(50px, 13vmin, 116px);
+  line-height: 0.95;
+  text-shadow: 0 3px 0 var(--bark), 0 0 28px rgb(43 28 18 / 0.5);
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 2vh;
+}
+
+/* Fly on top, the rest side by side below, so they don't climb up over him. */
+#title .actions {
+  width: 100%;
+  max-width: 350px;
+  flex-flow: row wrap;
+  justify-content: center;
+}
+
+#title .actions .primary {
+  flex-basis: 100%;
+  max-width: 240px;
+  margin-inline: calc(50% - 120px);
+}
+
+#hud {
+  pointer-events: none;
+}
+
+#points {
+  font-size: 46px;
+  line-height: 1.1;
+}
+
+#metres {
+  font-weight: 700;
+}
+
+/* A new danger, or a change in the weather. */
+#alert {
+  margin-top: 12px;
+  padding: 6px 20px;
+  border-radius: 14px;
+  background: #b3261a;
+  font: 400 30px/1.15 'Caprasimo', serif;
+  animation: gain 2.4s ease-out both;
+}
+
+#alert:empty {
+  display: none;
+}
+
+/* A power he just got. */
+#power {
+  margin-top: 6px;
+  padding: 7px 26px 9px;
+  border: 3px solid var(--cream);
+  border-radius: 999px;
+  background: var(--power);
+  color: var(--cream);
+  font: 400 clamp(30px, 7vmin, 44px)/1.1 'Caprasimo', serif;
+  text-shadow: 0 2px 0 rgb(43 28 18 / 0.6);
+  animation: power 1.5s ease-out both;
+}
+
+#power[data-kind='push'] { --power: #0f7f9c; }
+#power[data-kind='clone'] { --power: #7d4fc4; }
+#power[data-kind='rebirth'] { --power: #c23a14; }
+#power[data-kind='firework'] { --power: #a86200; }
+
+#power:empty {
+  display: none;
+}
+
+@keyframes power {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-6deg);
+  }
+
+  12% {
+    opacity: 1;
+    transform: scale(1.18) rotate(2deg);
+  }
+
+  22%,
+  75% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+/* What he just got: pops up, then fades. */
+#gain {
+  margin-top: 10px;
+  font: 400 27px/1.1 'Caprasimo', serif;
+  color: #ffd766;
+  animation: gain 0.9s ease-out both;
+}
+
+@keyframes gain {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+
+  15%,
+  60% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+#points,
+#metres,
+#gain,
+#over p {
+  text-shadow: 0 2px 0 var(--bark), 0 0 14px rgb(43 28 18 / 0.55);
+}
+
+#over {
+  justify-content: center;
+  gap: 8px;
+  background: rgb(43 28 18 / 0.5);
+  animation: appear 0.25s ease-out;
+}
+
+#result {
+  font-size: clamp(72px, 20vmin, 132px);
+  line-height: 1;
+}
+
+#verdict {
+  max-width: 24ch;
+  font-size: 23px;
+  font-weight: 700;
+}
+
+/* The big number already is the best. */
+#over[data-best] .best {
+  display: none;
+}
+
+#over .primary {
+  margin-top: 18px;
+}
+
+/* Direction buttons: one round pad, so a thumb can slide between directions. */
+#pad {
+  position: absolute;
+  right: calc(var(--edge) + 6px);
+  bottom: calc(var(--bottom) + 6px);
+  display: none;
+  width: 184px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgb(43 28 18 / 0.5);
+  touch-action: none;
+  cursor: pointer;
+}
+
+[data-screen='flying'] #pad,
+[data-screen='flying'] #fire {
+  display: block;
+}
+
+/* The firework button, under the other thumb. */
+#fire {
+  position: absolute;
+  bottom: calc(var(--bottom) + 52px);
+  left: calc(var(--edge) + 6px);
+  display: none;
+  width: 92px;
+  height: 92px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgb(43 28 18 / 0.6);
+  touch-action: none;
+}
+
+#fire svg {
+  width: 56px;
+  height: 56px;
+  margin-top: 4px;
+}
+
+#fire[data-state='ready'] {
+  background: var(--brass);
+}
+
+#fire[data-state='burning'] {
+  background: var(--cream);
+}
+
+#fire[data-state='empty'] svg {
+  opacity: 0.35;
+}
+
+#fireworks {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--bark);
+  color: var(--cream);
+  font-weight: 700;
+}
+
+#pad i {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  background: rgb(255 244 220 / 0.92);
+}
+
+#pad i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 24px;
+  height: 20px;
+  background: var(--bark);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+#pad .up { transform: translateY(-57px); }
+#pad .right { transform: translateX(57px) rotate(90deg); }
+#pad .down { transform: translateY(57px) rotate(180deg); }
+#pad .left { transform: translateX(-57px) rotate(-90deg); }
+
+#pad[data-y='1'] .up,
+#pad[data-y='-1'] .down,
+#pad[data-x='1'] .right,
+#pad[data-x='-1'] .left {
+  background: var(--brass);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #caption,
+  #over {
+    animation: none;
+  }
+
+  #alert,
+  #power,
+  #gain {
+    animation-timing-function: step-end;
+  }
+}
+
+/* Weather, named under the score. */
+#status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+#status p {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgb(43 28 18 / 0.6);
+  font-weight: 700;
+}
+
+#status p:empty {
+  display: none;
+}
+
+#status #clones {
+  background: #7d4fc4;
+}
+
+#status #rebirth {
+  background: #c23a14;
+}
+
+/* Panels: the workshop and the leaderboard. */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 520px;
+  padding: 16px;
+  border-radius: 22px;
+  background: rgb(43 28 18 / 0.88);
+  text-align: left;
+}
+
+.panel .actions {
+  flex-direction: row;
+  margin: 0;
+}
+
+.panel .primary {
+  flex: 1;
+  min-width: 0;
+  min-height: 54px;
+}
+
+[data-screen='workshop'] #workshop {
+  justify-content: flex-end;
+}
+
+.panel .to-title {
+  background: rgb(255 244 220 / 0.14);
+}
+
+#slots {
+  display: flex;
+  gap: 4px;
+}
+
+.tab {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 8px 6px;
+  background: none;
+  font-size: 18px;
+}
+
+.tab[aria-selected='true'] {
+  background: var(--cream);
+  color: var(--bark);
+}
+
+#items {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  /* The same height on every tab, so the panel doesn't jump. */
+  min-height: 250px;
+}
+
+#items > .choices,
+#tracks > .choices {
+  display: grid;
+  gap: 7px;
+}
+
+.item {
+  display: grid;
+  min-height: 68px;
+  padding: 9px 14px;
+  align-content: center;
+  background: rgb(255 244 220 / 0.1);
+  font-weight: 500;
+  font-size: 17px;
+  text-align: left;
+}
+
+.item:hover {
+  background: rgb(255 244 220 / 0.18);
+}
+
+.item strong,
+.colours strong {
+  font-size: 19px;
+}
+
+.item[aria-checked='true'] {
+  background: var(--brass);
+  color: var(--bark);
+}
+
+.colours {
+  display: grid;
+  gap: 8px;
+}
+
+.colours .choices {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.swatch {
+  flex: 0 1 52px;
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 4px solid transparent;
+  border-radius: 50%;
+  background: var(--color) padding-box;
+}
+
+.swatch:hover {
+  background: var(--color) padding-box;
+}
+
+.swatch[aria-checked='true'] {
+  border-color: var(--cream);
+}
+
+#scores {
+  display: grid;
+  gap: 5px;
+}
+
+#scores div {
+  display: grid;
+  grid-template-columns: 108px 1fr;
+  align-items: center;
+  font-size: 17px;
+}
+
+#scores dd {
+  position: relative;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(var(--brass) 0 0) 0 / var(--score) 100% no-repeat rgb(255 244 220 / 0.16);
+  overflow: hidden;
+  transition: background-size 0.25s ease-out;
+}
+
+/* Marks where the first kit sits. */
+#scores dd::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--cream);
+}
+
+#board,
+#music {
+  justify-content: center;
+}
+
+#board .panel,
+#music .panel {
+  max-height: 100%;
+}
+
+#music .panel {
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+#music h2 {
+  text-align: center;
+}
+
+#music-note:empty {
+  display: none;
+}
+
+h2 {
+  font: 400 34px/1 'Caprasimo', serif;
+}
+
+#board-note:empty,
+#flights:empty {
+  display: none;
+}
+
+#flights {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  list-style: none;
+  counter-reset: place;
+}
+
+#flights li {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: baseline;
+  padding: 8px 4px;
+  counter-increment: place;
+}
+
+#flights li + li {
+  border-top: 1px solid rgb(255 244 220 / 0.14);
+}
+
+#flights li::before {
+  content: counter(place);
+  grid-row: span 2;
+  font-family: 'Caprasimo', serif;
+  color: var(--brass);
+}
+
+#flights strong {
+  overflow-wrap: anywhere;
+}
+
+#flights span {
+  grid-area: 2 / 2;
+  font-size: 16px;
+  opacity: 0.8;
+}
+
+#flights b {
+  grid-area: 1 / 3;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Saving a flight. */
+#save {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 330px);
+  margin-top: 14px;
+}
+
+#save[hidden] {
+  display: none;
+}
+
+#save div {
+  display: flex;
+  gap: 8px;
+}
+
+#save label {
+  font-weight: 700;
+}
+
+#save input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--cream);
+  color: var(--bark);
+  font: 700 19px 'Alegreya Sans', sans-serif;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#save input:focus-visible {
+  outline: 3px solid var(--brass);
+  outline-offset: 2px;
+}
+
+#save-note {
+  min-height: 1.35em;
+}
+
+button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+@media (orientation: landscape) {
+  [data-screen='workshop'] #workshop {
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  #workshop .panel {
+    width: min(42%, 440px);
+    max-height: 100%;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+
+  #title .actions {
+    max-width: none;
+  }
+}
+
+/* Small screens: a tighter workshop, so he stays in view. */
+@media (max-height: 760px) and (max-width: 940px) {
+  #workshop .panel {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  #items {
+    min-height: 176px;
+  }
+
+  .item {
+    min-height: 54px;
+    padding: 4px 12px;
+    font-size: 15px;
+    line-height: 1.2;
+  }
+
+  #scores {
+    gap: 0;
+  }
+}
+
+/* Phones held sideways: keep everything on a short screen. */
+@media (max-height: 520px) {
+  section {
+    padding-block: 10px;
+  }
+
+  #workshop .panel {
+    scrollbar-width: none;
+    gap: 6px;
+    padding: 10px;
+  }
+
+  .tab {
+    min-height: 40px;
+    padding: 4px;
+    font-size: 16px;
+  }
+
+  #items {
+    min-height: 152px;
+  }
+
+  #items > .choices,
+  #tracks > .choices {
+    gap: 4px;
+  }
+
+  .item {
+    min-height: 48px;
+    padding: 2px 12px;
+  }
+
+  #scores {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+  }
+
+  #scores div {
+    grid-template-columns: 62px 1fr;
+    font-size: 14px;
+    line-height: 1.3;
+  }
+
+  .panel .primary {
+    min-height: 48px;
+  }
+
+  #name {
+    margin-top: 0;
+  }
+
+  /* In the corner, where there is room. */
+  #title .coffee {
+    position: absolute;
+    top: 14px;
+    right: var(--edge);
+  }
+
+  #verdict {
+    max-width: none;
+    font-size: 20px;
+  }
+
+  #over {
+    gap: 3px;
+  }
+
+  #result {
+    font-size: 56px;
+  }
+
+  #over .actions {
+    flex-direction: row;
+  }
+
+  #save,
+  #over .primary {
+    margin-top: 4px;
+  }
+}

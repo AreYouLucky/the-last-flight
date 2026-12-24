@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#2b1c12" />
+    <link rel="icon" href="data:," />
+    <!-- The real title is GAME_TITLE in src/config.ts, set by src/ui.ts. -->
+    <title>Loading</title>
+  </head>
+  <body>
+    <main id="app" data-screen="story">
+      <canvas id="view"></canvas>
+
+      <section id="story" aria-live="polite">
+        <p id="caption"></p>
+        <button id="skip" type="button">Skip</button>
+      </section>
+
+      <section id="title">
+        <h1 id="name"></h1>
+        <div class="actions">
+          <button class="fly primary" type="button">Fly</button>
+          <button class="to-workshop" type="button">Workshop</button>
+          <button class="to-board" type="button">Leaderboard</button>
+          <button id="to-music" type="button">Music</button>
+          <button id="replay" type="button">Watch the story</button>
+          <a class="coffee" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
+              <path d="M17 10.5h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12.5 3v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            Buy me a coffee
+          </a>
+        </div>
+      </section>
+
+      <section id="hud">
+        <p id="points">0</p>
+        <p id="metres"></p>
+        <div id="status">
+          <p id="sky" aria-live="polite"></p>
+          <p id="clones"></p>
+          <p id="rebirth"></p>
+        </div>
+        <p id="alert" role="status"></p>
+        <p id="gain"></p>
+        <p id="power"></p>
+      </section>
+
+      <section id="workshop">
+        <div class="panel">
+          <div id="slots" role="tablist" aria-label="Equipment"></div>
+          <div id="items"></div>
+          <dl id="scores"></dl>
+          <div class="actions">
+            <button class="fly primary" type="button">Fly</button>
+            <button class="to-title" type="button">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="board">
+        <div class="panel">
+          <h2>Most points</h2>
+          <p id="board-note" role="status"></p>
+          <ol id="flights"></ol>
+          <div class="actions">
+            <button class="fly primary" type="button">Fly</button>
+            <button class="to-title" type="button">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="music">
+        <div class="panel">
+          <h2>Music</h2>
+          <div id="tracks"></div>
+          <p id="music-note" role="status"></p>
+          <div class="actions">
+            <button class="fly primary" type="button">Fly</button>
+            <button class="to-title" type="button">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="over">
+        <p id="result"></p>
+        <p id="tally"></p>
+        <p id="verdict"></p>
+        <p class="best"></p>
+        <form id="save" novalidate>
+          <label for="nickname">Nickname for the leaderboard</label>
+          <div>
+            <input id="nickname" type="text" maxlength="16" autocomplete="nickname" spellcheck="false" enterkeyhint="done" />
+            <button type="submit">Save</button>
+          </div>
+          <p id="save-note" role="status"></p>
+        </form>
+        <div class="actions">
+          <button class="fly primary" type="button">Fly again</button>
+          <button class="to-workshop" type="button">Workshop</button>
+          <button class="to-board" type="button">Leaderboard</button>
+          <a class="coffee" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
+              <path d="M17 10.5h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12.5 3v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            Buy me a coffee
+          </a>
+        </div>
+      </section>
+
+      <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+          <path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18.3 6.5a7.8 7.8 0 0 1 0 11" />
+          <path class="off" d="m16 9.5 5 5m0-5-5 5" />
+        </svg>
+      </button>
+
+      <button id="fire" type="button" aria-label="Fire a firework">
+        <svg viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M24 3c6 5 8 10 8 15v14H16V18c0-5 2-10 8-15Z" fill="#d63d2e" />
+          <path d="M16 19h16v6H16z" fill="#fff4dc" />
+          <path d="M16 24 9 34h7zM32 24l7 10h-7z" fill="#3f8f92" />
+          <path d="M19 34h10l-5 12z" fill="#ffd84d" />
+        </svg>
+        <span id="fireworks"></span>
+      </button>
+
+      <div id="pad" role="group" aria-label="Direction buttons" data-x="0" data-y="0">
+        <i class="up"></i><i class="right"></i><i class="down"></i><i class="left"></i>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

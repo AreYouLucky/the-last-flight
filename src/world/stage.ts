@@ -1,0 +1,319 @@
+import * as THREE from 'three';
+import type { Obstacle } from '../flight/course.ts';
+import type { Pickup } from '../flight/pickups.ts';
+import type { Conditions } from '../flight/weather.ts';
+import { Chicken } from './chicken.ts';
+import { Flyers } from './flyers.ts';
+import { Hazards } from './hazards.ts';
+import { Obstacles } from './obstacles.ts';
+import { Particles } from './particles.ts';
+import { Pickups } from './pickups.ts';
+import { Scenery, groundHeight } from './scenery.ts';
+import { PALETTE, bend, box, cone, damp, piece, rod, sheet, solid } from './shapes.ts';
+import { WeatherView } from './weather.ts';
+import { Workshop } from './workshop.ts';
+
+const STREAKS = 26;
+const SUN_OFFSET = new THREE.Vector3(12, 26, 17);
+
+/** Birds he looks up to at the start of the story. */
+class Flock {
+  readonly group = new THREE.Group();
+  private readonly birds: { root: THREE.Group; wings: THREE.Mesh[] }[] = [];
+
+  constructor() {
+    for (let i = 0; i < 5; i++) {
+      const root = new THREE.Group();
+      root.add(solid(piece(cone(0.16, 1.1, 5), PALETTE.dark, { turn: [-Math.PI / 2, 0, 0] })));
+      const wings = [1, -1].map((side) => {
+        const wing = solid(piece(sheet([[0, 0, -0.3], [side * 1.5, 0, 0.1], [side * 1.2, 0, 0.3], [0, 0, 0.3]]), PALETTE.dark));
+        root.add(wing);
+        return wing;
+      });
+      const place = i - 2;
+      root.position.set(-Math.abs(place) * 2.2, place * 0.35, place * 2.4);
+      root.rotation.y = -Math.PI / 2;
+      this.birds.push({ root, wings });
+      this.group.add(root);
+    }
+  }
+
+  update(time: number): void {
+    this.birds.forEach(({ wings }, i) => {
+      const beat = Math.sin(time * 6 + i * 1.3) * 0.55 + 0.1;
+      wings[0].rotation.z = beat;
+      wings[1].rotation.z = -beat;
+    });
+  }
+}
+
+/** Everything that is drawn: the camera, the lights and all the actors. */
+export class Stage {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
+  readonly chicken = new Chicken();
+  /** The two clones beside him, while they last. */
+  readonly clones = [new Chicken(), new Chicken()];
+  readonly particles = new Particles();
+  readonly workshop = new Workshop();
+  readonly flock = new Flock();
+  /** 1 on wide screens. Larger on narrow ones, to step back and fit the same picture. */
+  stepBack = 1;
+  /** Distance from the cliff to where the chicken is. */
+  at = 0;
+  /** The weather to draw. Leave it out for a clear day. */
+  conditions: Conditions | undefined;
+
+  private readonly obstacles = new Obstacles();
+  private readonly flyers = new Flyers();
+  private readonly hazards = new Hazards();
+  private readonly pickups = new Pickups();
+  /** The ring that spreads out when he pushes everything away. */
+  private readonly wave = new THREE.Mesh(
+    new THREE.TorusGeometry(1, 0.05, 6, 48),
+    new THREE.MeshBasicMaterial({ color: 0xd8f7ff, transparent: true, depthWrite: false, fog: false }),
+  );
+  private waveAge = 1;
+  /** Rings of light around him when he gets a power. */
+  private readonly rings = [0, 1, 2].map(() => new THREE.Mesh(
+    new THREE.TorusGeometry(1, 0.06, 6, 40),
+    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false }),
+  ));
+  private powerAge = 1;
+  /** The view opens up by this many degrees at full speed. */
+  private widened = 0;
+  private readonly outdoors = new THREE.Group();
+  readonly weather = new WeatherView();
+  private readonly scenery = new Scenery(this.weather.skyTop, this.weather.skyLow, this.weather.fog.color);
+  private readonly meadow = new THREE.Group();
+  private readonly sun = new THREE.DirectionalLight(0xffedd0, 2.7);
+  private readonly daylight = new THREE.HemisphereLight(0xdcefff, 0xd99a66, 1.7);
+  private readonly streaks: THREE.InstancedMesh;
+  private readonly streakSpots: THREE.Vector3[] = [];
+  private time = 0;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    this.renderer.shadowMap.enabled = true;
+
+    this.scene.fog = this.weather.fog;
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    this.sun.shadow.normalBias = 0.06;
+    Object.assign(this.sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 90 });
+
+    this.furnishMeadow();
+    this.streaks = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.02, 0.02, 1),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, fog: false }),
+      STREAKS,
+    );
+    this.streaks.frustumCulled = false;
+    for (let i = 0; i < STREAKS; i++) this.streakSpots.push(new THREE.Vector3(0, 0, 100));
+
+    this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group,
+      this.wave, ...this.rings, this.flock.group, this.streaks, this.weather.group);
+    this.scene.add(
+      this.outdoors, this.workshop.group, this.chicken.root, ...this.clones.map(({ root }) => root), this.particles.mesh,
+      this.sun, this.sun.target, this.daylight,
+    );
+    this.flock.group.visible = false;
+    for (const { root } of this.clones) root.visible = false;
+  }
+
+  /** His coop, a fence and some flowers behind the take-off spot. */
+  private furnishMeadow(): void {
+    const ground = (x: number, z: number) => groundHeight(x, -z);
+    const coop = solid(
+      piece(box(2.6, 1.8, 2.2), 0xb8493a, { at: [0, 1.3, 0] }),
+      piece(box(3.2, 0.14, 1.75), PALETTE.woodDark, { at: [0, 2.72, 0.68], turn: [0.68, 0, 0] }),
+      piece(box(3.2, 0.14, 1.75), PALETTE.woodDark, { at: [0, 2.72, -0.68], turn: [-0.68, 0, 0] }),
+      piece(rod(0.02, 1.1, 0.9, 3), 0xb8493a, { at: [-1.28, 2.55, 0], turn: [0, Math.PI / 6, 0], size: [0.03, 1, 1] }),
+      piece(box(0.7, 0.95, 0.06), PALETTE.dark, { at: [0.5, 0.95, 1.1] }),
+      piece(box(0.5, 0.06, 1.3), PALETTE.woodLight, { at: [0.5, 0.25, 1.65], turn: [0.36, 0, 0] }),
+      piece(box(0.5, 0.45, 0.06), 0xffe2a0, { at: [-0.55, 1.5, 1.1] }),
+      ...[-1.1, 1.1].flatMap((x) => [-0.9, 0.9].map((z) => piece(box(0.16, 0.6, 0.16), PALETTE.woodDark, { at: [x, 0.2, z] }))),
+    );
+    coop.position.set(-6.5, ground(-6.5, 13), 13);
+    coop.rotation.y = 2.5;
+
+    const posts = Array.from({ length: 9 }, (_, i) => {
+      const x = 5 + i * 1.5;
+      return [
+        piece(box(0.16, 1.1, 0.16), PALETTE.woodLight, { at: [x, ground(x, 11) + 0.45, 11], turn: [0, 0, (i % 3 - 1) * 0.06] }),
+        piece(box(1.6, 0.1, 0.07), PALETTE.woodLight, { at: [x + 0.75, ground(x + 0.75, 11) + 0.7, 11] }),
+        piece(box(1.6, 0.1, 0.07), PALETTE.woodLight, { at: [x + 0.75, ground(x + 0.75, 11) + 0.35, 11] }),
+      ];
+    }).flat();
+
+    const flowers = Array.from({ length: 70 }, (_, i) => {
+      const x = Math.sin(i * 12.9) * 11;
+      const z = 2.6 + ((i * 7.31) % 17);
+      const color = [0xffffff, 0xf4c542, 0xe8745a, PALETTE.grassDark, PALETTE.grassDark][i % 5];
+      const height = i % 5 > 2 ? 0.34 : 0.2;
+      return piece(cone(i % 5 > 2 ? 0.05 : 0.07, height, 4), color, { at: [x, ground(x, z) + height * 0.4, z] });
+    });
+
+    this.meadow.add(coop, solid(...posts), solid(...flowers));
+  }
+
+  resize(width: number, height: number): void {
+    const aspect = width / height;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = aspect;
+    this.camera.fov = (aspect < 1 ? 66 : 52) + this.widened;
+    this.camera.updateProjectionMatrix();
+    this.stepBack = aspect < 1 ? Math.min(1.7, 0.72 / aspect) : 1;
+  }
+
+  /** Draws what is in his way, and what he can collect. */
+  show(obstacles: readonly Obstacle[], pickups: readonly Pickup[]): void {
+    this.obstacles.update(obstacles, this.at);
+    this.hazards.update(obstacles, this.at, this.time);
+    this.flyers.update(obstacles, this.at, this.time, this.hazards);
+    this.pickups.update(pickups, this.at, this.time);
+  }
+
+  /** Sends out a ring from him, into the canyon. */
+  startWave(): void {
+    this.waveAge = 0;
+    this.wave.position.copy(this.chicken.root.position);
+  }
+
+  /** Lights him up in the colour of the power he just got. */
+  empower(color: number): void {
+    this.powerAge = 0;
+    for (const { material } of this.rings) material.color.setHex(color);
+  }
+
+  /** Puts the clones beside him, on the `sides` that still have one. `share` runs from 0 (none) to 1 (fully there). */
+  showClones(share: number, aside: number, sides: readonly number[] = []): void {
+    const { root, body, head, pose } = this.chicken;
+    this.clones.forEach((clone, i) => {
+      const side = i === 0 ? -1 : 1;
+      clone.root.visible = share > 0 && sides.includes(side);
+      if (!clone.root.visible) return;
+      clone.root.position.set(root.position.x + side * aside * share, root.position.y - 0.2, root.position.z + 0.5);
+      clone.root.scale.setScalar(0.72 * share);
+      clone.body.rotation.copy(body.rotation);
+      clone.head.rotation.copy(head.rotation);
+      Object.assign(clone.pose, pose);
+    });
+  }
+
+  /** Opens the view during a boost, for a feeling of speed. */
+  widen(degrees: number, dt: number): void {
+    const widened = CALM.matches ? 0 : damp(this.widened, degrees, 5, dt);
+    if (Math.abs(widened - this.widened) < 0.01) return;
+    this.camera.fov += widened - this.widened;
+    this.widened = widened;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Shows the workshop or the outdoors. */
+  set indoors(inside: boolean) {
+    this.workshop.group.visible = inside;
+    this.outdoors.visible = !inside;
+    this.sun.visible = !inside;
+    if (inside) this.daylight.intensity = 1.1;
+    this.scene.background = inside ? new THREE.Color(0x1d120b) : null;
+    if (inside) bend.value.set(0, 0);
+  }
+
+  /** Moves the picture left and up by a share of the screen, to clear bars and panels. */
+  shift(left: number, up: number): void {
+    const { innerWidth: width, innerHeight: height } = window;
+    if (Math.abs(left) + Math.abs(up) < 0.001) this.camera.clearViewOffset();
+    else this.camera.setViewOffset(width, height, width * left, height * up, width, height);
+  }
+
+  /** Points the camera, stepping back from `target` on narrow screens. */
+  look(from: THREE.Vector3, target: THREE.Vector3, stepBack = this.stepBack): void {
+    this.camera.position.copy(from).sub(target).multiplyScalar(stepBack).add(target);
+    this.camera.lookAt(target);
+  }
+
+  /** Moves everything on by `dt` and draws it. `wind` is his speed: 0 is standing, 1 is the normal top speed. */
+  render(dt: number, wind = 0): void {
+    this.time += dt;
+    this.chicken.update(dt, Math.min(1, wind));
+    this.particles.update(dt);
+    for (const clone of this.clones) if (clone.root.visible) clone.update(dt, Math.min(1, wind));
+
+    this.waveAge = Math.min(1, this.waveAge + dt * 1.4);
+    this.wave.visible = this.waveAge < 1;
+    this.wave.scale.setScalar(1 + this.waveAge * 26);
+    this.wave.position.z = -this.waveAge * 55;
+    this.wave.material.opacity = 1 - this.waveAge;
+
+    this.powerAge = Math.min(1, this.powerAge + dt * 1.5);
+    this.rings.forEach((ring, i) => {
+      // One after another, from his feet up, wider and wider.
+      const age = Math.min(1, Math.max(0, this.powerAge * 1.6 - i * 0.3));
+      ring.visible = age > 0 && age < 1;
+      ring.position.copy(this.chicken.root.position);
+      ring.position.y += (i - 1) * 0.7;
+      ring.rotation.x = Math.PI / 2 - 0.5;
+      ring.scale.setScalar(1 + age * 3.4);
+      ring.material.opacity = 1 - age;
+    });
+    // He swells for a moment.
+    const swell = CALM.matches || this.powerAge >= 0.5 ? 0 : Math.sin(this.powerAge * 2 * Math.PI) * 0.28;
+    this.chicken.root.scale.setScalar(1 + swell);
+
+    if (this.workshop.group.visible) {
+      this.workshop.update(dt, this.time);
+    } else {
+      this.scenery.update(this.at, dt, this.camera);
+      this.weather.update(dt, this.conditions, wind * 44, this.camera.position);
+      this.scenery.gloom = this.conditions?.gloom ?? 0;
+      this.sun.intensity = 2.7 * this.weather.sunlight;
+      this.daylight.intensity = 1.7 * this.weather.daylight;
+      this.meadow.position.z = this.at;
+      this.meadow.visible = this.at < 60;
+      this.flock.update(this.time);
+      this.blow(dt, wind);
+      this.sun.target.position.copy(this.chicken.root.position);
+      this.sun.position.copy(this.chicken.root.position).add(SUN_OFFSET);
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Thin streaks of wind that give a sense of speed. */
+  private blow(dt: number, wind: number): void {
+    this.streaks.visible = wind > 0.05;
+    const { x, y } = this.camera.position;
+    this.streakSpots.forEach((spot, i) => {
+      const push = this.conditions?.push ?? 0;
+      spot.z += dt * 95 * wind;
+      spot.x += dt * push * 5;
+      if (spot.z > this.camera.position.z) {
+        const angle = Math.random() * Math.PI * 2;
+        const away = 3 + Math.random() * 7;
+        spot.set(x + Math.cos(angle) * away, y + Math.sin(angle) * away, -30 - Math.random() * 60);
+      }
+      // Slanted by the wind, so its direction can be seen.
+      way.set(push * 5, 0, 95 * Math.max(0.05, wind)).normalize();
+      streak.compose(spot, slant.setFromUnitVectors(AHEAD, way), stretch.set(1, 1, 1 + wind * 2.4 + Math.abs(push) * 0.35));
+      this.streaks.setMatrixAt(i, streak);
+    });
+    this.streaks.instanceMatrix.needsUpdate = true;
+  }
+
+  /** Eases the camera towards a flying position. */
+  chase(from: THREE.Vector3, target: THREE.Vector3, rate: number, dt: number): void {
+    const { position } = this.camera;
+    position.set(damp(position.x, from.x, rate, dt), damp(position.y, from.y, rate, dt), damp(position.z, from.z, rate, dt));
+    this.camera.lookAt(target);
+  }
+}
+
+const streak = new THREE.Matrix4();
+/** Some players get dizzy from a changing view. */
+const CALM = window.matchMedia('(prefers-reduced-motion: reduce)');
+const AHEAD = new THREE.Vector3(0, 0, 1);
+const way = new THREE.Vector3();
+const stretch = new THREE.Vector3();
+const slant = new THREE.Quaternion();

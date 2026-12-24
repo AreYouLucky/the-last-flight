@@ -1,0 +1,195 @@
+import { TUNING } from '../config.ts';
+import type { Conditions } from '../flight/weather.ts';
+import coin from './coin.wav?url';
+import coins from './coins.wav?url';
+import { EFFECTS, type EffectName, clink } from './effects.ts';
+import type { Track } from './tracks.ts';
+import { type Mood, Music } from './music.ts';
+import { hiss } from './synth.ts';
+
+/** Coins closer together than this count as one row. */
+const ROW_SECONDS = 1;
+
+export const VOLUME = { all: 0.5, music: 0.58, effects: 1.7 };
+
+/** Coins in one trail. The last one pays out with a jingle. */
+const ROW = TUNING.pickups.coinsInTrail;
+
+/** Real coins, recorded. */
+export async function loadCoins(context: BaseAudioContext): Promise<{ one: AudioBuffer; many: AudioBuffer }> {
+  const [one, many] = await Promise.all([coin, coins].map(async (file) => (
+    context.decodeAudioData(await (await fetch(file)).arrayBuffer()))));
+  return { one, many };
+}
+
+/** A coin rings a little higher for each one before it in the row. The recording gives the knock, `clink` the ring of the metal. */
+export function ring(context: BaseAudioContext, out: AudioNode, sounds: { one: AudioBuffer; many: AudioBuffer }, at: number, row: number): void {
+  const play = (buffer: AudioBuffer, pitch: number, volume: number) => {
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = pitch;
+    const gain = context.createGain();
+    gain.gain.value = volume;
+    source.connect(gain).connect(out);
+    source.start(at);
+  };
+  const pitch = 1 + (row % ROW) * 0.08;
+  play(sounds.one, pitch * 1.15, 0.5);
+  clink(context, out, at, pitch, 0.17);
+  clink(context, out, at + 0.075, pitch * 1.12, 0.09);
+  if (row % ROW < ROW - 1) return;
+  // A full trail pays out: coins falling on coins.
+  play(sounds.many, 1.1, 0.6);
+  [1.5, 1.26, 1.68, 1.4, 1.89].forEach((high, i) => clink(context, out, at + 0.16 + i * 0.065, high, 0.1));
+}
+
+/** Joins music and effects. Only the effects go through the limiter, so a loud bang never pushes the music down. */
+export function mixer(context: BaseAudioContext): { all: GainNode; music: GainNode; effects: GainNode } {
+  const limiter = context.createDynamicsCompressor();
+  limiter.threshold.value = -14;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.001;
+  limiter.release.value = 0.18;
+  const gain = (volume: number, out: AudioNode) => {
+    const node = context.createGain();
+    node.gain.value = volume;
+    node.connect(out);
+    return node;
+  };
+  const all = gain(VOLUME.all, context.destination);
+  limiter.connect(all);
+  return { all, music: gain(VOLUME.music, all), effects: gain(VOLUME.effects, limiter) };
+}
+
+/** A sound that never stops, such as wind. Its volume follows the flight. */
+class Loop {
+  private readonly filter: BiquadFilterNode;
+  private readonly gain: GainNode;
+  private readonly context: BaseAudioContext;
+
+  constructor(context: BaseAudioContext, out: AudioNode, type: BiquadFilterType, frequency: number) {
+    this.context = context;
+    const source = context.createBufferSource();
+    source.buffer = hiss(context);
+    source.loop = true;
+    this.filter = context.createBiquadFilter();
+    this.filter.type = type;
+    this.filter.frequency.value = frequency;
+    this.gain = context.createGain();
+    this.gain.gain.value = 0;
+    source.connect(this.filter).connect(this.gain).connect(out);
+    source.start();
+  }
+
+  set(volume: number, frequency: number): void {
+    this.gain.gain.setTargetAtTime(volume, this.context.currentTime, 0.15);
+    this.filter.frequency.setTargetAtTime(frequency, this.context.currentTime, 0.15);
+  }
+}
+
+interface Live {
+  context: AudioContext;
+  all: GainNode;
+  effects: GainNode;
+  music: Music;
+  coins?: { one: AudioBuffer; many: AudioBuffer };
+  wind: Loop;
+  rain: Loop;
+}
+
+/** All the sound in the game. Browsers only allow sound after the first press, so it starts then. */
+export class Sound {
+  private live: Live | null = null;
+  private on: boolean;
+  private track: Track;
+  private mood: Mood = 'quiet';
+  private row = 0;
+  private lastCoin = 0;
+
+  constructor(on: boolean, track: Track) {
+    this.on = on;
+    this.track = track;
+    const wake = () => this.wake();
+    for (const type of ['pointerdown', 'pointerup', 'keydown']) window.addEventListener(type, wake, { capture: true });
+    document.addEventListener('visibilitychange', () => this.settle());
+  }
+
+  get enabled(): boolean {
+    return this.on;
+  }
+
+  set enabled(on: boolean) {
+    this.on = on;
+    if (on) this.wake();
+    this.settle();
+  }
+
+  /** Finishes when the track plays. Without sound, it is only kept for later. */
+  async choose(track: Track): Promise<void> {
+    this.track = track;
+    await this.live?.music.choose(track);
+  }
+
+  private wake(): void {
+    if (!this.on) return;
+    if (!this.live) {
+      try {
+        const context = new AudioContext();
+        const { all, music, effects } = mixer(context);
+        this.live = {
+          context, all, effects,
+          music: new Music(context, music),
+          wind: new Loop(context, effects, 'bandpass', 300),
+          rain: new Loop(context, effects, 'highpass', 3500),
+        };
+        this.live.music.set(this.mood);
+        this.live.music.choose(this.track).catch((error) => console.warn(error));
+        const { live } = this;
+        loadCoins(context).then((loaded) => { live.coins = loaded; }).catch((error) => console.warn(error));
+      } catch {
+        this.on = false; // This browser can't make sound. The game plays on.
+        return;
+      }
+    }
+    if (this.live.context.state !== 'running') this.settle();
+  }
+
+  /** Runs only while sound is on and the page can be seen. */
+  private settle(): void {
+    if (!this.live) return;
+    const { context } = this.live;
+    const change = this.on && !document.hidden ? context.resume() : context.suspend();
+    // Refused before the first press. The next press tries again.
+    change.catch(() => {});
+  }
+
+  /** The live audio, or null while there is nothing to hear. */
+  private get ready(): Live | null {
+    return this.on && this.live?.context.state === 'running' ? this.live : null;
+  }
+
+  play(name: EffectName): void {
+    const live = this.ready;
+    if (live) EFFECTS[name](live.context, live.effects, live.context.currentTime + 0.005);
+  }
+
+  coin(): void {
+    const live = this.ready;
+    if (!live) return;
+    const now = live.context.currentTime;
+    this.row = now - this.lastCoin < ROW_SECONDS ? this.row + 1 : 0;
+    this.lastCoin = now;
+    if (live.coins) ring(live.context, live.effects, live.coins, now + 0.005, this.row);
+  }
+
+  /** Call every frame. `speed` is his speed: 0 is standing, 1 is the normal top speed. */
+  update(mood: Mood, speed: number, weather?: Conditions): void {
+    this.mood = mood;
+    const live = this.ready;
+    if (!live) return;
+    live.music.set(mood);
+    const gusts = Math.abs(weather?.push ?? 0) / 5;
+    live.wind.set(speed * 0.13 + gusts * 0.16 * Math.min(1, speed), 220 + speed * 520 + gusts * 260);
+    live.rain.set((weather?.rain ?? 0) * 0.11, 3500);
+  }
+}

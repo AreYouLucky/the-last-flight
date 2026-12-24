@@ -1,0 +1,206 @@
+import { COFFEE_URL, GAME_TITLE, TUNING } from './config.ts';
+import type { Direction, Flight, Happening } from './flight/flight.ts';
+import { type Conditions, type Sky, isWild } from './flight/weather.ts';
+
+const SKY_NAMES: Record<Sky, string> = {
+  clear: '', wind: 'Wind', rain: 'Rain', fog: 'Fog', storm: 'Storm', snow: 'Snow', sand: 'Sandstorm',
+};
+
+const GAINS: Record<Happening['kind'], string> = {
+  coin: '', gush: 'Wind gush!', smash: 'Smash!', firework: 'Firework!', fire: '',
+  push: 'Push all!', clone: 'Clones!', rebirth: 'Rebirth ready', reborn: 'Reborn!', strike: '',
+  swap: 'A clone takes over!', close: 'Close call!', debut: '', weather: '',
+};
+
+/** What makes him stronger. */
+export const isPower = (kind: Happening['kind']) => kind === 'push' || kind === 'clone' || kind === 'rebirth' || kind === 'firework';
+
+export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'flying' | 'crashed' | 'over';
+
+const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+
+function write(selector: string, text: string): void {
+  const element = find(selector);
+  if (element.textContent !== text) element.textContent = text;
+}
+
+/** Plays an element's animation again from the start. */
+function restart(element: HTMLElement): void {
+  for (const animation of element.getAnimations()) {
+    animation.cancel();
+    animation.play();
+  }
+}
+
+/** The words and buttons on top of the 3D picture. */
+export const ui = {
+  app: find('#app'),
+  canvas: find<HTMLCanvasElement>('#view'),
+  replay: find<HTMLButtonElement>('#replay'),
+  skip: find<HTMLButtonElement>('#skip'),
+  over: find('#over'),
+  fire: find<HTMLButtonElement>('#fire'),
+  sound: find<HTMLButtonElement>('#sound'),
+
+  setup(): void {
+    document.title = GAME_TITLE;
+    find('#name').textContent = GAME_TITLE;
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('.coffee')) {
+      if (COFFEE_URL) link.href = COFFEE_URL;
+      else link.remove();
+    }
+  },
+  show(screen: Screen): void {
+    this.app.dataset.screen = screen;
+    if (screen !== 'crashed') write('#gain', '');
+    write('#alert', '');
+    write('#power', '');
+  },
+  caption(text: string): void {
+    const caption = find('#caption');
+    if (caption.textContent === text) return;
+    caption.textContent = text;
+    restart(caption);
+  },
+  /** Names the weather, and which way the wind pushes. */
+  sky({ sky, push }: Conditions): void {
+    const windy = Math.abs(push) > 1.2;
+    const text = SKY_NAMES[sky] + (windy ? (push > 0 ? ', pushing right' : ', pushing left') : '');
+    const label = find('#sky');
+    if (label.textContent !== (SKY_NAMES[sky] && text)) label.textContent = SKY_NAMES[sky] && text;
+  },
+  /** Calls out a new danger. */
+  alert(text: string): void {
+    write('#alert', text);
+    restart(find('#alert'));
+  },
+  /** Calls out a change in the weather. */
+  weather(sky: Sky): void {
+    if (sky !== 'clear') this.alert(`${SKY_NAMES[sky]}!${isWild(sky) ? ` Coins ×${TUNING.wildCoins}` : ''}`);
+  },
+  /** The numbers at the top, and the firework button. */
+  score({ points, metres, fireworks, boost, clones, sides, rebirth }: Flight): void {
+    write('#points', points.toLocaleString('en'));
+    write('#metres', `${metres.toLocaleString('en')} m`);
+    write('#fireworks', String(fireworks));
+    write('#clones', clones > 0 ? `${sides.length} ${sides.length === 1 ? 'clone' : 'clones'}, ${Math.ceil(clones)} s` : '');
+    write('#rebirth', rebirth ? 'Rebirth ready' : '');
+    find<HTMLButtonElement>('#fire').dataset.state = boost > 0 ? 'burning' : fireworks > 0 ? 'ready' : 'empty';
+  },
+  /** Briefly shows what he just got. */
+  gain({ kind, points }: Happening): void {
+    const text = [points > 0 ? `+${points}` : '', GAINS[kind]].join(' ').trim();
+    if (!text) return;
+    // A power gets a banner of its own, that the next coin can't replace.
+    const place = isPower(kind) ? '#power' : '#gain';
+    if (isPower(kind)) find(place).dataset.kind = kind;
+    write(place, text);
+    restart(find(place));
+  },
+  best(points: number): void {
+    for (const label of document.querySelectorAll<HTMLElement>('.best')) {
+      label.textContent = points > 0 ? `Best ${points.toLocaleString('en')} points` : '';
+    }
+  },
+  result({ points, metres, coins }: Flight, isBest: boolean): void {
+    find('#result').textContent = points.toLocaleString('en');
+    find('#tally').textContent = `points: ${metres.toLocaleString('en')} m, ${coins} ${coins === 1 ? 'coin' : 'coins'}`;
+    this.over.toggleAttribute('data-best', isBest);
+    find('#verdict').textContent = isBest ? 'Your best flight yet!' : 'His last flight. Until he builds better wings.';
+  },
+};
+
+const KEYS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
+  KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, 1], KeyS: [0, -1],
+};
+
+/** The direction buttons: on screen, and on the keyboard. */
+export class Controls {
+  private readonly keys = new Set<string>();
+  private readonly pad = find('#pad');
+  private touch: { id: number; x: number; y: number } | null = null;
+
+  /** `onDirection` runs on each new direction press, `onConfirm` on Space or Enter. */
+  constructor(onDirection: () => void, onConfirm: () => void) {
+    window.addEventListener('keydown', (event) => {
+      if (event.target instanceof HTMLInputElement) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.code in KEYS && !(event.target as HTMLElement).closest?.('[role=tablist], [role=radiogroup]')) {
+        event.preventDefault();
+        this.keys.add(event.code);
+        this.paint();
+        if (!event.repeat) onDirection();
+      } else if ((event.code === 'Space' || event.code === 'Enter') && !(event.target as HTMLElement).closest?.('button, a')) {
+        event.preventDefault();
+        if (!event.repeat) onConfirm();
+      }
+    });
+    window.addEventListener('keyup', (event) => {
+      this.keys.delete(event.code);
+      this.paint();
+    });
+    window.addEventListener('blur', () => this.release());
+
+    this.pad.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      if (this.touch) return;
+      this.touch = { id: event.pointerId, x: 0, y: 0 };
+      this.aim(event);
+      onDirection();
+      // Keeps hold of the thumb when it slides off the buttons.
+      try {
+        this.pad.setPointerCapture(event.pointerId);
+      } catch {
+        // The press has already ended.
+      }
+    });
+    this.pad.addEventListener('pointermove', (event) => {
+      if (event.pointerId === this.touch?.id) this.aim(event);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      this.pad.addEventListener(type, (event) => {
+        if (event.pointerId !== this.touch?.id) return;
+        this.touch = null;
+        this.paint();
+      });
+    }
+    this.pad.addEventListener('contextmenu', (event) => event.preventDefault());
+  }
+
+  get direction(): Direction {
+    let x = this.touch?.x ?? 0;
+    let y = this.touch?.y ?? 0;
+    for (const code of this.keys) {
+      x += KEYS[code][0];
+      y += KEYS[code][1];
+    }
+    return { x: Math.sign(x), y: Math.sign(y) };
+  }
+
+  /** Turns the thumb's place on the pad into one of eight directions. */
+  private aim(event: PointerEvent): void {
+    if (!this.touch) return;
+    const { left, top, width, height } = this.pad.getBoundingClientRect();
+    const x = (event.clientX - left) / width - 0.5;
+    const y = 0.5 - (event.clientY - top) / height;
+    const away = Math.hypot(x, y);
+    // 0.38 splits the circle evenly into eight.
+    const lean = (value: number) => (away < 0.07 || Math.abs(value) / away < 0.38 ? 0 : Math.sign(value));
+    this.touch.x = lean(x);
+    this.touch.y = lean(y);
+    this.paint();
+  }
+
+  private release(): void {
+    this.keys.clear();
+    this.touch = null;
+    this.paint();
+  }
+
+  private paint(): void {
+    const { x, y } = this.direction;
+    this.pad.dataset.x = String(x);
+    this.pad.dataset.y = String(y);
+  }
+}

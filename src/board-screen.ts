@@ -1,0 +1,109 @@
+import { type Entry, NAME_HELP, boardConnected, cleanName, bestFlights, submitFlight } from './board.ts';
+import type { Kit } from './flight/equipment.ts';
+import { loadName, playerId, saveName } from './saves.ts';
+import { wingsName } from './workshop-screen.ts';
+
+const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+
+/** 1st, 2nd, 3rd, 4th, 11th, 21st... */
+export function ordinal(place: number): string {
+  const lastTwo = place % 100;
+  const ending = lastTwo >= 11 && lastTwo <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] ?? 'th');
+  return `${place}${ending}`;
+}
+
+export interface Result {
+  points: number;
+  metres: number;
+  seconds: number;
+  kit: Kit;
+}
+
+/** The leaderboard, and the form that saves a flight to it. */
+export class BoardScreen {
+  private readonly form = find<HTMLFormElement>('#save');
+  private readonly input = find<HTMLInputElement>('#nickname');
+  private readonly button = this.form.querySelector('button')!;
+  private readonly note = find('#save-note');
+  private result: Result | null = null;
+  /** Counts requests, so a slow old answer can't replace a newer one. */
+  private asked = 0;
+
+  constructor() {
+    this.form.hidden = !boardConnected;
+    this.input.value = loadName();
+    this.form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void this.save();
+    });
+  }
+
+  /** Gets the form ready for the flight that just ended. */
+  offer(result: Result): void {
+    this.result = result;
+    this.note.textContent = '';
+    this.form.hidden = !boardConnected || result.metres < 1;
+    this.button.disabled = false;
+    this.button.textContent = 'Save';
+  }
+
+  private async save(): Promise<void> {
+    const { result } = this;
+    if (!result || this.button.disabled) return;
+    const name = cleanName(this.input.value);
+    if (!name) {
+      this.note.textContent = NAME_HELP;
+      this.input.focus();
+      return;
+    }
+    this.input.value = name;
+    this.input.blur();
+    this.button.disabled = true;
+    this.note.textContent = 'Saving…';
+    try {
+      const place = await submitFlight({ player: playerId(), name, ...result });
+      saveName(name);
+      if (this.result !== result) return;
+      this.button.textContent = 'Saved';
+      this.note.textContent = `Saved. Your best flight is ${ordinal(place)}.`;
+    } catch (error) {
+      if (this.result !== result) return;
+      this.button.disabled = false;
+      const reason = error instanceof Error ? error.message : '';
+      this.note.textContent = reason.includes('too_busy')
+        ? 'The leaderboard is busy. Try again in a minute.'
+        : reason.includes('bad_name') ? NAME_HELP : 'Could not save. Check your connection and try again.';
+    }
+  }
+
+  /** Loads the best flights. */
+  async open(): Promise<void> {
+    const list = find('#flights');
+    const note = find('#board-note');
+    list.replaceChildren();
+    if (!boardConnected) {
+      note.textContent = 'The leaderboard isn’t connected yet.';
+      return;
+    }
+    const asked = ++this.asked;
+    note.textContent = 'Loading…';
+    try {
+      const entries = await bestFlights();
+      if (asked !== this.asked) return;
+      note.textContent = entries.length === 0 ? 'No flights yet. Be the first!' : '';
+      list.replaceChildren(...entries.map(row));
+    } catch {
+      if (asked === this.asked) note.textContent = 'Could not load the leaderboard. Check your connection and try again.';
+    }
+  }
+}
+
+function row({ name, points, metres, wings }: Entry): HTMLElement {
+  const line = document.createElement('li');
+  for (const [tag, text] of [['strong', name], ['span', `${wingsName(wings)}, ${metres.toLocaleString('en')} m`], ['b', points.toLocaleString('en')]]) {
+    const part = document.createElement(tag);
+    part.textContent = text;
+    line.append(part);
+  }
+  return line;
+}

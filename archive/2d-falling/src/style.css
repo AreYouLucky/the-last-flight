@@ -1,0 +1,25 @@
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #2b2f36;
+}
+
+body {
+  display: flex;
+  justify-content: center;
+}
+
+/* Fills a phone screen. On anything wider than 9:16 it stays a centred portrait column. */
+#game {
+  width: min(100vw, 56.25dvh);
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}

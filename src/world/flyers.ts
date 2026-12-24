@@ -1,0 +1,226 @@
+import * as THREE from 'three';
+import { type Obstacle, flyerAt } from '../flight/course.ts';
+import type { Hazards } from './hazards.ts';
+import { PUSH_SECONDS } from './obstacles.ts';
+import { PALETTE, ball, box, cone, join, paint, piece, rod, sheet } from './shapes.ts';
+
+const { beak } = PALETTE;
+const CROW = 0x343a52;
+const BAT = 0x5d3a78;
+const BAT_WING = 0x7d52a0;
+const MOST = 70;
+
+interface Kind {
+  body: THREE.InstancedMesh;
+  wings: THREE.InstancedMesh;
+  /** Wing beats, in radians per second. */
+  pace: number;
+}
+
+/** Archers stand this far behind the place their arrows cross his path, so they shoot towards him. */
+const ARCHERS_BEHIND = 13;
+
+/** A piranha seen from the side, nose up, with its mouth open. */
+const piranha = () => join(
+  piece(ball(0.62, 1), 0x3e7f8c, { size: [0.78, 1.2, 0.5] }),
+  piece(ball(0.52, 1), 0xe4472f, { at: [-0.2, -0.04, 0.02], size: [0.62, 1.15, 0.56] }),
+  piece(cone(0.36, 0.72, 5), 0x3e7f8c, { at: [0.27, 0.78, 0], turn: [0, 0, -0.42], size: [1, 1, 0.75] }),
+  piece(cone(0.32, 0.66, 5), 0xe4472f, { at: [-0.31, 0.7, 0], turn: [0, 0, 0.62], size: [1, 1, 0.75] }),
+  ...[0.55, 0.72, 0.88].flatMap((y, i) => [
+    piece(cone(0.075, 0.2, 4), 0xffffff, { at: [0.09 + i * 0.075, y, 0.12], turn: [0, 0, Math.PI / 2 - 0.3] }),
+    piece(cone(0.075, 0.2, 4), 0xffffff, { at: [-0.13 - i * 0.11, y - 0.03, 0.12], turn: [0, 0, -Math.PI / 2 + 0.4] }),
+  ]),
+  piece(ball(0.17, 1), 0xfff4dc, { at: [0.22, 0.4, 0.27] }),
+  piece(ball(0.09, 1), 0x2b1c12, { at: [0.22, 0.43, 0.41] }),
+  piece(cone(0.5, 0.62, 4), 0x2f626d, { at: [0, -0.98, 0], size: [1, 1, 0.22] }),
+  piece(cone(0.34, 0.6, 4), 0x2f626d, { at: [0.6, -0.1, 0], turn: [0, 0, -1.9], size: [1, 1, 0.22] }),
+);
+
+/** An arrow pointing along x, with its tip at the origin. */
+const arrow = () => join(
+  piece(box(2.3, 0.09, 0.09), PALETTE.woodLight, { at: [-1.25, 0, 0] }),
+  piece(cone(0.2, 0.5, 4), 0xdfe6ea, { at: [-0.1, 0, 0], turn: [0, 0, -Math.PI / 2] }),
+  ...[0, Math.PI / 2].map((turn) => piece(box(0.6, 0.46, 0.04), 0xe4472f, { at: [-2.2, 0, 0], turn: [turn, 0, 0] })),
+  piece(box(3.2, 0.03, 0.03), 0xffffff, { at: [-4, 0, 0] }),
+);
+
+/** A goblin with a bow on a watchtower. The origin is where his arrows leave. */
+const goblin = () => {
+  const skin = 0x7dbb3f;
+  const leather = 0x6d4326;
+  return join(
+    piece(ball(0.42, 1), skin, { at: [0, 0.42, 0] }),
+    ...[-1, 1].flatMap((side) => [
+      piece(cone(0.17, 0.78, 4), skin, { at: [side * 0.62, 0.52, 0], turn: [0, 0, -side * 1.32], size: [1, 1, 0.5] }),
+      piece(ball(0.11, 1), 0xffe45c, { at: [side * 0.17, 0.48, 0.36] }),
+      piece(ball(0.055, 1), 0x2b1c12, { at: [side * 0.17, 0.48, 0.46] }),
+      piece(rod(0.1, 0.12, 0.6, 5), skin, { at: [side * 0.18, -0.95, 0] }),
+      piece(rod(0.09, 0.09, 0.75, 5), skin, { at: [side * 0.42, -0.1, 0.2], turn: [0.9, 0, side * 0.7] }),
+    ]),
+    piece(cone(0.1, 0.34, 4), 0x5f9630, { at: [0, 0.38, 0.52], turn: [Math.PI / 2, 0, 0] }),
+    piece(cone(0.4, 0.75, 6), 0xc23a14, { at: [0.06, 0.98, -0.04], turn: [-0.15, 0, -0.25] }),
+    piece(cone(0.48, 1, 6), leather, { at: [0, -0.35, 0] }),
+    piece(new THREE.TorusGeometry(0.75, 0.05, 4, 10, Math.PI * 1.1), PALETTE.woodLight, { at: [0, -0.05, 0.62], turn: [0, 0, -Math.PI * 0.55] }),
+    // The tower, with legs that reach the ground from any height.
+    piece(box(2.4, 0.22, 1.8), PALETTE.woodLight, { at: [0, -1.3, 0] }),
+    piece(box(2.4, 0.12, 0.12), PALETTE.wood, { at: [0, -0.75, -0.8] }),
+    ...[-1, 1].flatMap((side) => [
+      piece(rod(0.14, 0.18, 14, 5), PALETTE.woodDark, { at: [side * 0.95, -8.2, 0] }),
+      piece(rod(0.08, 0.08, 1.4, 5), PALETTE.wood, { at: [side * 1.1, -0.8, -0.8] }),
+      piece(box(0.12, 3, 0.12), PALETTE.wood, { at: [0, -3.2, 0], turn: [0, 0, side * 0.65] }),
+    ]),
+  );
+};
+
+/** Draws everything that moves by itself: animals, burning logs, goblins and their arrows. */
+export class Flyers {
+  readonly group = new THREE.Group();
+  private readonly kinds: Record<'bird' | 'bat', Kind>;
+  private readonly fish: THREE.InstancedMesh;
+  private readonly arrows: THREE.InstancedMesh;
+  private readonly goblins: THREE.InstancedMesh;
+  private readonly logs: THREE.InstancedMesh;
+
+  constructor() {
+    const make = (shape: THREE.BufferGeometry, count: number) => {
+      const mesh = new THREE.InstancedMesh(shape, paint, count);
+      mesh.castShadow = true;
+      mesh.frustumCulled = false;
+      mesh.count = 0;
+      this.group.add(mesh);
+      return mesh;
+    };
+    const eyes = (x: number, y: number, z: number, r: number, color: number) =>
+      [-1, 1].map((side) => piece(ball(r, 1), color, { at: [side * x, y, z] }));
+
+    this.fish = make(piranha(), MOST);
+    this.arrows = make(arrow(), MOST);
+    this.goblins = make(goblin(), 24);
+    this.logs = make(join(
+      piece(rod(0.42, 0.42, 2, 8), 0x3a2216, { turn: [0, 0, Math.PI / 2] }),
+      ...[-1, 1].map((side) => piece(rod(0.36, 0.36, 0.06, 8), 0xff8a2a, { at: [side, 0, 0], turn: [0, 0, Math.PI / 2] })),
+      ...[-0.5, 0.05, 0.55].map((x) => piece(rod(0.435, 0.435, 0.1, 8), 0xff6a1f, { at: [x, 0, 0], turn: [0, 0, Math.PI / 2] })),
+    ), MOST);
+    this.kinds = {
+      bird: {
+        pace: 9,
+        body: make(join(
+          piece(ball(0.42, 1), CROW, { size: [0.85, 0.8, 1.5] }),
+          piece(ball(0.29, 1), CROW, { at: [0, 0.2, 0.62] }),
+          piece(cone(0.12, 0.42, 5), beak, { at: [0, 0.16, 1.02], turn: [Math.PI / 2, 0, 0] }),
+          piece(cone(0.3, 0.7, 4), CROW, { at: [0, 0, -0.8], turn: [Math.PI / 2, 0, 0], size: [1, 1, 0.3] }),
+          ...eyes(0.15, 0.3, 0.82, 0.075, 0xfff4dc),
+        ), MOST),
+        wings: make(join(
+          piece(sheet([[0.2, 0, 0.4], [1, 0.05, 0.45], [1.75, 0, -0.1], [1.25, 0, -0.2], [1.1, 0, -0.45], [0.75, 0, -0.35], [0.2, 0, -0.5]]), 0x66749c),
+        ), MOST * 2),
+      },
+      bat: {
+        pace: 19,
+        body: make(join(
+          piece(ball(0.34, 1), BAT, { size: [0.9, 1.05, 0.9] }),
+          ...[-1, 1].map((side) => piece(cone(0.12, 0.36, 4), BAT_WING, { at: [side * 0.17, 0.42, 0], turn: [0, 0, side * -0.25] })),
+          ...eyes(0.13, 0.08, 0.27, 0.08, 0xffd84d),
+        ), MOST),
+        wings: make(join(
+          piece(sheet([[0.15, 0, 0.25], [0.7, 0.1, 0.42], [1.25, 0, 0.05], [0.98, 0, -0.12], [0.85, 0, -0.42], [0.6, 0, -0.15], [0.42, 0, -0.4], [0.15, 0, -0.2]]), BAT_WING),
+        ), MOST * 2),
+      },
+    };
+  }
+
+  update(obstacles: readonly Obstacle[], at: number, time: number, hazards: Hazards): void {
+    const others = [this.logs, this.fish, this.arrows, this.goblins];
+    for (const mesh of others) mesh.count = 0;
+    const place = (mesh: THREE.InstancedMesh) => {
+      if (mesh.count >= mesh.instanceMatrix.count) return;
+      root.updateMatrix();
+      mesh.setMatrixAt(mesh.count++, root.matrix);
+    };
+    for (const { body, wings } of Object.values(this.kinds)) body.count = wings.count = 0;
+
+    for (const obstacle of obstacles) {
+      const { path, pushed = 0 } = obstacle;
+      if (pushed > PUSH_SECONDS) continue;
+      const ahead = obstacle.at - at;
+      const flung = 1 + 9 * (pushed / PUSH_SECONDS) ** 1.5;
+      obstacle.goblins.forEach(({ x, y }, i) => {
+        // They hop with joy on their towers.
+        root.position.set(x, y, -ahead - ARCHERS_BEHIND);
+        root.rotation.set(0, -Math.sign(x) * 0.5, Math.sin(time * 5 + i * 2) * 0.04);
+        root.scale.setScalar(1.9);
+        place(this.goblins);
+        root.scale.setScalar(1);
+      });
+      obstacle.flyers.forEach((flyer, i) => {
+        const now = flyerAt(flyer, ahead);
+        if (flyer.look === 'piranha') {
+          if (Math.abs(ahead) >= (flyer.starts ?? 0)) return;
+          // Nose up on the way up, and over at the top.
+          const over = 1 - ahead / (flyer.starts ?? 1);
+          const side = i % 2 ? 1 : -1;
+          root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung, -ahead);
+          root.rotation.set(0, side < 0 ? Math.PI : 0, over ** 3 * 0.9 + Math.sin(time * 24 + i) * 0.12);
+          root.scale.setScalar(1.15);
+          place(this.fish);
+          root.scale.setScalar(1);
+          return;
+        }
+        if (flyer.look === 'arrow') {
+          const depth = (metres: number) => -metres - ARCHERS_BEHIND * Math.min(1, metres / (flyer.starts ?? 1));
+          const next = flyerAt(flyer, Math.min(ahead, flyer.starts ?? 0) - 1);
+          const here = flyerAt(flyer, Math.min(ahead, flyer.starts ?? 0));
+          direction.set(next.x - here.x, next.y - here.y, 1 + ARCHERS_BEHIND / (flyer.starts ?? 1)).normalize();
+          root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung, depth(ahead));
+          root.quaternion.setFromUnitVectors(FORWARD, direction);
+          root.scale.setScalar(1.5);
+          place(this.arrows);
+          root.scale.setScalar(1);
+          // Burning tips, so they can be seen coming.
+          const { x, y, z } = root.position;
+          hazards.flame(x, y - 0.35, z + 0.1, 1.25, time + i);
+          hazards.flame(x - direction.x * 0.6, y - direction.y * 0.6 - 0.2, z - direction.z * 0.6, 0.9, time + i + 2);
+          return;
+        }
+        if (flyer.look === 'blaze') {
+          if (this.logs.count >= MOST) return;
+          const way = -Math.sign(flyer.dash ?? 1);
+          root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung, -ahead);
+          root.rotation.set(time * 7 + i, 0, Math.sin(time * 5 + i) * 0.25);
+          place(this.logs);
+          // The flames trail behind it.
+          const { x, y, z } = root.position;
+          for (let k = 0; k < 5; k++) hazards.flame(x - way * (k * 0.55 - 0.9), y + 0.15, z + 0.1, 1.5 - k * 0.12, time + i + k * 1.7, way * (0.5 + k * 0.16));
+          return;
+        }
+        const { body, wings, pace } = this.kinds[flyer.look];
+        if (body.count >= MOST) return;
+        const next = flyerAt(flyer, ahead - 0.5);
+        const beat = Math.sin(time * pace + i * 1.7);
+        // The body rises on each stroke, and leans into its turns.
+        root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung - beat * 0.08, -ahead);
+        root.rotation.set(0, (next.x - now.x) * 1.6, (now.x - next.x) * 1.8 + pushed * 12);
+        root.updateMatrix();
+        body.setMatrixAt(body.count++, root.matrix);
+        for (const side of [1, -1]) {
+          // Tipped back, so the wings show from where he is.
+          wing.rotation.set(0.55, 0, side * (beat * 0.75 + 0.15));
+          wing.scale.x = side;
+          wing.updateMatrix();
+          wings.setMatrixAt(wings.count++, matrix.multiplyMatrices(root.matrix, wing.matrix));
+        }
+      });
+    }
+    for (const mesh of others) mesh.instanceMatrix.needsUpdate = true;
+    for (const { body, wings } of Object.values(this.kinds)) {
+      body.instanceMatrix.needsUpdate = true;
+      wings.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
+
+const FORWARD = new THREE.Vector3(1, 0, 0);
+const direction = new THREE.Vector3();
+const root = new THREE.Object3D();
+const wing = new THREE.Object3D();
+const matrix = new THREE.Matrix4();

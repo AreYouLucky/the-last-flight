@@ -1,0 +1,62 @@
+import { type Kit, readKit } from './flight/equipment.ts';
+
+// No game title in the keys, so a rename does not wipe anyone's progress.
+const BEST = 'chicken-3d.best-points';
+/** Before there were points, a flight was worth its metres. */
+const OLD_BEST = 'chicken-3d.best-metres';
+const STORY = 'chicken-3d.story-seen';
+const KIT = 'chicken-3d.kit';
+const NAME = 'chicken-3d.name';
+const PLAYER = 'chicken-3d.player';
+const TRACK = 'chicken-3d.track';
+const SOUND = 'chicken-3d.sound';
+
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null; // Storage is blocked, for example in some private windows.
+  }
+}
+
+function write(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // The game still plays without saving.
+  }
+}
+
+/** This player's secret on the leaderboard. Never shown to anyone. */
+export function playerId(): string {
+  const saved = read(PLAYER);
+  if (saved && /^[0-9a-f-]{36}$/.test(saved)) return saved;
+  // Not crypto.randomUUID: it is missing when testing over plain http on a phone.
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20)}`;
+  write(PLAYER, id);
+  return id;
+}
+export const loadName = () => read(NAME) ?? '';
+export const saveName = (name: string) => write(NAME, name);
+
+export function loadKit(): Kit {
+  try {
+    return readKit(JSON.parse(read(KIT) ?? 'null'));
+  } catch {
+    return readKit(null);
+  }
+}
+export const saveKit = (kit: Kit) => write(KIT, JSON.stringify(kit));
+
+export function loadBest(): number {
+  const saved = Number(read(BEST) ?? read(OLD_BEST));
+  return Number.isFinite(saved) && saved > 0 ? Math.floor(saved) : 0;
+}
+export const saveBest = (points: number) => write(BEST, String(points));
+export const soundOn = () => read(SOUND) !== 'off';
+export const saveSound = (on: boolean) => write(SOUND, on ? 'on' : 'off');
+export const loadTrack = () => read(TRACK);
+export const saveTrack = (id: string) => write(TRACK, id);
+export const storySeen = () => read(STORY) === 'yes';
+export const markStorySeen = () => write(STORY, 'yes');

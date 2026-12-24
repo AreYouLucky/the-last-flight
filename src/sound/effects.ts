@@ -1,0 +1,202 @@
+import { hertz, tone, wash } from './synth.ts';
+
+type Effect = (context: BaseAudioContext, out: AudioNode, at: number) => void;
+
+/** Notes one after another, like a tiny fanfare. */
+const run = (notes: number[], gap: number, wave: OscillatorType, volume: number): Effect => (context, out, at) => {
+  notes.forEach((note, i) => {
+    tone(context, out, { at: at + i * gap, length: gap * 3.2, from: hertz(note), wave, volume });
+    tone(context, out, { at: at + i * gap, length: gap * 2, from: hertz(note) * 2, volume: volume * 0.4 });
+  });
+};
+
+/** How a coin rings: tones that don't fit together like notes do. That is what makes it sound like metal. */
+const METAL = [[1, 1], [1.006, 0.7], [1.72, 0.65], [2.33, 0.5], [3.07, 0.32], [3.91, 0.2]];
+
+/** Metal on metal. `pitch` 1 is a coin about the size of a euro. */
+export function clink(context: BaseAudioContext, out: AudioNode, at: number, pitch: number, volume: number): void {
+  for (const [ratio, share] of METAL) {
+    tone(context, out, { at, length: 0.62 / ratio ** 0.7, from: 2250 * pitch * ratio, volume: volume * share, attack: 0.001 });
+  }
+  wash(context, out, { at, length: 0.018, filter: 'highpass', from: 6500, volume: volume * 1.6, attack: 0.001 });
+}
+
+/** The sound of growing stronger: notes that race upwards, a rising sweep, and a bright chord on top. */
+const powerUp = (root: number, steps = [0, 4, 7, 12, 16, 19, 24], gap = 0.05): Effect => (context, out, at) => {
+  const top = at + steps.length * gap;
+  steps.forEach((step, i) => {
+    tone(context, out, { at: at + i * gap, length: 0.13, from: hertz(root + step), wave: 'square', volume: 0.075 });
+    tone(context, out, { at: at + i * gap, length: 0.2, from: hertz(root + step), wave: 'triangle', volume: 0.2 });
+  });
+  tone(context, out, { at, length: top - at, from: hertz(root - 12), to: hertz(root + 12), wave: 'sawtooth', volume: 0.06, attack: 0.05 });
+  wash(context, out, { at, length: top - at + 0.1, filter: 'bandpass', from: 900, to: 7000, sharp: 1.5, volume: 0.3, attack: (top - at) * 0.8 });
+  for (const step of [12, 16, 19, 24]) {
+    tone(context, out, { at: top, length: 0.6, from: hertz(root + step), wave: 'triangle', volume: 0.1 });
+    tone(context, out, { at: top, length: 0.45, from: hertz(root + step + 12) * 1.004, volume: 0.045 });
+  }
+};
+
+/** A startled chicken. `high` lifts the voice. */
+function squawk(context: BaseAudioContext, out: AudioNode, at: number, high = 1, volume = 0.16): void {
+  tone(context, out, { at, length: 0.09, from: 520 * high, to: 900 * high, wave: 'sawtooth', volume: volume * 0.6 });
+  tone(context, out, { at: at + 0.08, length: 0.26, from: 1050 * high, to: 430 * high, wave: 'sawtooth', volume });
+  wash(context, out, { at: at + 0.08, length: 0.2, filter: 'bandpass', from: 2300, to: 1200, sharp: 3, volume: volume * 0.9 });
+}
+
+const crackle = (context: BaseAudioContext, out: AudioNode, at: number, seconds: number, count: number, volume: number) => {
+  for (let i = 0; i < count; i++) {
+    const when = at + (i / count) * seconds + Math.random() * 0.03;
+    wash(context, out, { at: when, length: 0.03 + Math.random() * 0.03, filter: 'highpass', from: 2500 + Math.random() * 3000, volume: volume * (0.4 + Math.random() * 0.6) });
+  }
+};
+
+export const EFFECTS = {
+  click: (context, out, at) => {
+    tone(context, out, { at, length: 0.07, from: 620, to: 880, wave: 'triangle', volume: 0.32 });
+  },
+  jump: (context, out, at) => {
+    squawk(context, out, at, 1.15, 0.1);
+    wash(context, out, { at, length: 0.7, filter: 'bandpass', from: 350, to: 1500, volume: 0.3, attack: 0.2 });
+  },
+  flap: (context, out, at) => {
+    wash(context, out, { at, length: 0.16, filter: 'bandpass', from: 750, to: 280, volume: 0.42, attack: 0.03 });
+  },
+  gush: (context, out, at) => {
+    wash(context, out, { at, length: 0.8, filter: 'bandpass', from: 400, to: 2600, sharp: 2, volume: 0.55, attack: 0.15 });
+    run([69, 74, 81], 0.06, 'sine', 0.08)(context, out, at);
+  },
+  firework: (context, out, at) => {
+    powerUp(67, [0, 7, 12, 19], 0.045)(context, out, at);
+    crackle(context, out, at + 0.15, 0.35, 8, 0.14);
+  },
+  fire: (context, out, at) => {
+    wash(context, out, { at, length: 1.5, filter: 'bandpass', from: 500, to: 3200, sharp: 1.2, volume: 0.42, attack: 0.05 });
+    tone(context, out, { at, length: 0.5, from: 500, to: 2100, volume: 0.12 });
+    tone(context, out, { at, length: 0.35, from: 170, to: 45, volume: 0.5 });
+    crackle(context, out, at + 0.25, 1.3, 22, 0.22);
+  },
+  smash: (context, out, at) => {
+    tone(context, out, { at, length: 0.28, from: 190, to: 48, wave: 'triangle', volume: 0.5 });
+    wash(context, out, { at, length: 0.35, filter: 'lowpass', from: 3800, to: 300, volume: 0.6 });
+    crackle(context, out, at + 0.04, 0.3, 7, 0.22);
+  },
+  push: (context, out, at) => {
+    powerUp(60)(context, out, at);
+    // Then the blast.
+    tone(context, out, { at: at + 0.3, length: 0.9, from: 260, to: 36, volume: 0.6 });
+    wash(context, out, { at: at + 0.3, length: 1.1, filter: 'lowpass', from: 300, to: 4200, volume: 0.36, attack: 0.1 });
+  },
+  clone: (context, out, at) => {
+    // The same notes twice, and an answer from each clone.
+    powerUp(64)(context, out, at);
+    run([76, 80, 83, 88], 0.05, 'sine', 0.1)(context, out, at + 0.14);
+    squawk(context, out, at + 0.5, 1.5, 0.07);
+    squawk(context, out, at + 0.66, 1.65, 0.07);
+  },
+  rebirth: (context, out, at) => {
+    powerUp(62, [0, 7, 12, 16, 19, 24, 28], 0.065)(context, out, at);
+    // A flame catches.
+    wash(context, out, { at: at + 0.4, length: 0.9, filter: 'bandpass', from: 400, to: 1800, volume: 0.32, attack: 0.15 });
+  },
+  reborn: (context, out, at) => {
+    wash(context, out, { at, length: 1, filter: 'bandpass', from: 300, to: 2800, volume: 0.45, attack: 0.08 });
+    run([62, 66, 69, 74, 78, 81, 86], 0.055, 'triangle', 0.17)(context, out, at + 0.05);
+    squawk(context, out, at + 0.4, 1.3, 0.12);
+  },
+  crash: (context, out, at) => {
+    squawk(context, out, at, 1, 0.24);
+    tone(context, out, { at, length: 0.35, from: 160, to: 40, volume: 0.6 });
+    wash(context, out, { at, length: 0.4, filter: 'lowpass', from: 3000, to: 200, volume: 0.55 });
+    // Gears and sticks falling down.
+    [0.2, 0.34, 0.45, 0.62].forEach((late, i) => {
+      tone(context, out, { at: at + late, length: 0.12, from: 1500 - i * 240, to: 1100 - i * 200, wave: 'square', volume: 0.035 });
+      wash(context, out, { at: at + late, length: 0.05, filter: 'bandpass', from: 1400, sharp: 3, volume: 0.22 });
+    });
+  },
+  /** Landing on his face, in the story. */
+  tumble: (context, out, at) => {
+    squawk(context, out, at, 1.1, 0.16);
+    tone(context, out, { at, length: 0.22, from: 140, to: 45, volume: 0.45 });
+    wash(context, out, { at, length: 0.3, filter: 'lowpass', from: 1400, to: 250, volume: 0.3 });
+  },
+  best: run([69, 74, 78, 81, 78, 81, 86], 0.1, 'triangle', 0.15),
+  /** Close by: a sharp crack, then the rumble. */
+  strike: (context, out, at) => {
+    crackle(context, out, at, 0.1, 5, 0.5);
+    wash(context, out, { at, length: 0.22, filter: 'highpass', from: 1500, volume: 0.42 });
+    wash(context, out, { at: at + 0.05, length: 1.5, filter: 'lowpass', from: 700, to: 70, volume: 0.6, attack: 0.03 });
+  },
+  /** Far away: only the rumble. */
+  thunder: (context, out, at) => {
+    wash(context, out, { at: at + 0.5, length: 2.6, filter: 'lowpass', from: 260, to: 60, volume: 0.6, attack: 0.25 });
+    wash(context, out, { at: at + 1.1, length: 1.8, filter: 'lowpass', from: 180, to: 50, volume: 0.45, attack: 0.3 });
+  },
+  /** Burning logs flying across. */
+  blaze: (context, out, at) => {
+    [0, 0.16, 0.3].forEach((late) => {
+      wash(context, out, { at: at + late, length: 0.75, filter: 'bandpass', from: 1500, to: 280, sharp: 1.3, volume: 0.36, attack: 0.12 });
+    });
+    crackle(context, out, at, 1.1, 14, 0.18);
+  },
+  /** A piranha leaves the water, and snaps. */
+  splash: (context, out, at) => {
+    wash(context, out, { at, length: 0.55, filter: 'bandpass', from: 900, to: 3400, sharp: 0.7, volume: 0.6, attack: 0.02 });
+    tone(context, out, { at, length: 0.2, from: 180, to: 620, volume: 0.3 });
+    [0.3, 0.42].forEach((late) => wash(context, out, { at: at + late, length: 0.05, filter: 'bandpass', from: 2600, sharp: 4, volume: 0.6 }));
+  },
+  /** Bowstrings, and arrows on their way. */
+  twang: (context, out, at) => {
+    [0, 0.09, 0.2].forEach((late, i) => {
+      tone(context, out, { at: at + late, length: 0.24, from: 230 + i * 30, to: 150 + i * 20, wave: 'sawtooth', volume: 0.16 });
+      wash(context, out, { at: at + late + 0.03, length: 0.6, filter: 'bandpass', from: 3600, to: 1300, sharp: 5, volume: 0.4, attack: 0.05 });
+    });
+  },
+  /** A goblin laughs. */
+  cackle: (context, out, at) => {
+    [0, 0.13, 0.25, 0.36, 0.46].forEach((late, i) => {
+      const from = 760 - i * 60;
+      tone(context, out, { at: at + late, length: 0.1, from: from * 0.8, to: from, wave: 'sawtooth', volume: 0.15 });
+      wash(context, out, { at: at + late, length: 0.08, filter: 'bandpass', from: 1700, sharp: 3, volume: 0.25 });
+    });
+  },
+  /** Two low drum beats: something new is coming. */
+  alarm: (context, out, at) => {
+    [0, 0.2].forEach((late) => {
+      tone(context, out, { at: at + late, length: 0.4, from: 150, to: 58, volume: 0.55 });
+      wash(context, out, { at: at + late, length: 0.12, filter: 'lowpass', from: 1400, volume: 0.35 });
+    });
+  },
+  /** The weather turns. */
+  gale: (context, out, at) => {
+    wash(context, out, { at, length: 1.7, filter: 'bandpass', from: 300, to: 1100, sharp: 2.5, volume: 0.55, attack: 0.5 });
+  },
+  /** An obstacle rushes past his ear. */
+  close: (context, out, at) => {
+    wash(context, out, { at, length: 0.3, filter: 'bandpass', from: 3000, to: 700, sharp: 1.5, volume: 0.5, attack: 0.06 });
+    tone(context, out, { at: at + 0.08, length: 0.16, from: hertz(86), volume: 0.1 });
+  },
+  /** He is lost, and a clone takes his place. */
+  swap: (context, out, at) => {
+    squawk(context, out, at, 1, 0.2);
+    wash(context, out, { at, length: 0.35, filter: 'lowpass', from: 2600, to: 250, volume: 0.5 });
+    run([71, 76, 83, 88], 0.06, 'sine', 0.16)(context, out, at + 0.18);
+  },
+  caw: (context, out, at) => {
+    [0, 0.26].forEach((late) => {
+      tone(context, out, { at: at + late, length: 0.19, from: 640, to: 470, wave: 'sawtooth', volume: 0.13 });
+      wash(context, out, { at: at + late, length: 0.19, filter: 'bandpass', from: 1500, sharp: 2.5, volume: 0.3, attack: 0.02 });
+    });
+  },
+  squeak: (context, out, at) => {
+    [0, 0.09, 0.2, 0.27].forEach((late, i) => {
+      tone(context, out, { at: at + late, length: 0.06, from: 3000 + i * 260, to: 3900 + i * 200, volume: 0.09 });
+    });
+  },
+  /** His beak on the wood, in the story. */
+  tap: (context, out, at) => {
+    wash(context, out, { at, length: 0.05, filter: 'bandpass', from: 1900, sharp: 3, volume: 0.35 });
+    tone(context, out, { at, length: 0.09, from: 900, to: 640, wave: 'triangle', volume: 0.12 });
+  },
+} satisfies Record<string, Effect>;
+
+export type EffectName = keyof typeof EFFECTS;

@@ -1,0 +1,62 @@
+# The Last Flight (working title)
+
+A 3D flying game about a chicken who wished he could fly, so he built himself a
+pair of mechanical wings. Made with Three.js, TypeScript and Vite.
+
+- The design: [docs/GAME_DESIGN.md](docs/GAME_DESIGN.md)
+- Putting it online with Vercel and Supabase: [docs/GO_LIVE.md](docs/GO_LIVE.md)
+
+## Run it
+
+```
+npm install
+npm run dev
+```
+
+Then open http://localhost:5180. To play on a phone on the same Wi-Fi, use
+`npm run dev -- --host` and open the "Network" address it prints.
+
+## Controls
+
+Steer with the round direction pad, the arrow keys or W A S D. The firework button,
+Space or Enter lights a firework in flight. Space or Enter also starts a flight, and
+skips to the next scene of the story. The button at the top left, or M, turns the
+sound off and on. Browsers only allow sound after the first press.
+
+## Tuning
+
+Speed, steering, gaps, camera, points and power-ups are in [src/config.ts](src/config.ts), with a
+comment on what each value does. Equipment is in
+[src/flight/equipment.ts](src/flight/equipment.ts) and weather in
+[src/flight/weather.ts](src/flight/weather.ts). Save the file and the game reloads.
+
+## The leaderboard on your computer
+
+Without an account, `npm run board` starts a practice leaderboard that forgets
+everything when it stops. Copy `.env.example` to `.env.local`, set
+`VITE_SUPABASE_URL=http://localhost:54321` and `VITE_SUPABASE_KEY=practice`, then
+run `npm run dev`.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Runs the game with live reload |
+| `npm test` | Checks that every kit can pass every obstacle in any weather, and the leaderboard's rules. Run it after tuning |
+| `npm run board` | Runs a practice leaderboard |
+| `npm run typecheck` | Checks the types |
+| `npm run build` | Checks the types and builds into `dist/` |
+| `npm run preview` | Serves the built game |
+
+## Where things are
+
+| Folder | What is in it |
+| --- | --- |
+| `src/flight` | The rules: movement, equipment, weather, obstacles, flyers, pickups and hits. No drawing |
+| `src/world` | Everything drawn in 3D: chicken, equipment, canyon, weather, flyers, pickups, workshop |
+| `src/story.ts` | The opening story, scene by scene |
+| `src/ui.ts` | Screens, words and direction buttons |
+| `src/workshop-screen.ts` | Picking equipment and colours |
+| `src/board.ts`, `src/board-screen.ts` | The leaderboard |
+| `supabase` | The leaderboard's database, and the practice copy |
+| `archive/2d-falling` | The first, flat version of the game |
