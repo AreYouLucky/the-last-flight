@@ -2,7 +2,7 @@ import { COFFEE_URL, GAME_TITLE, TUNING } from './config.ts';
 import type { Direction, Flight, Happening } from './flight/flight.ts';
 import { type Mission, type Missions, missionText } from './flight/missions.ts';
 import { type Conditions, type Sky, isWild } from './flight/weather.ts';
-import { Follow, reachOf, type Steering, Swipe, Tilt } from './steering.ts';
+import { Follow, leanInto, reachOf, type Steering, Swipe, Tilt } from './steering.ts';
 
 const SKY_NAMES: Record<Sky, string> = {
   clear: '', wind: 'Wind', rain: 'Rain', fog: 'Fog', storm: 'Storm', snow: 'Snow', sand: 'Sandstorm',
@@ -43,6 +43,7 @@ export const ui = {
   skip: find<HTMLButtonElement>('#skip'),
   over: find('#over'),
   fire: find<HTMLButtonElement>('#fire'),
+  level: find<HTMLButtonElement>('#level'),
   sound: find<HTMLButtonElement>('#sound'),
   full: find<HTMLButtonElement>('#full'),
   resume: find<HTMLButtonElement>('#resume'),
@@ -282,7 +283,14 @@ export class Controls {
   steer(flight: Flight): Direction {
     if (this.finger === this.follow && !this.touch && this.keys.size === 0) return this.follow.steer(flight);
     this.follow.level();
-    return this.direction;
+    const { direction } = this;
+    return this.tilts ? leanInto(direction, flight) : direction;
+  }
+
+  /** True while nothing but the phone's tilt steers him. */
+  private get tilts(): boolean {
+    const { x, y } = this.swipe.direction(performance.now());
+    return this.tilt.works && !this.touch && this.keys.size === 0 && !this.swipe.start && x === 0 && y === 0;
   }
 
   /** The wind threw him, or a clone took his place: he isn't led back to where he was. */

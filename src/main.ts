@@ -626,6 +626,12 @@ ui.fire.addEventListener('pointerdown', (event) => {
 ui.fire.addEventListener('click', (event) => {
   if (event.detail === 0) flight.fire();
 });
+// Pressed down, not clicked: the phone moves while the thumb lifts.
+ui.level.addEventListener('pointerdown', () => controls.level());
+ui.level.addEventListener('click', (event) => {
+  if (event.detail === 0) controls.level();
+  ui.level.blur();
+});
 onClick('.to-workshop', showWorkshop);
 onClick('.to-board', showBoard);
 onClick('.to-shop', showShop);

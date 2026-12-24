@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FIRST_KIT, type Kit } from '../src/flight/equipment.ts';
 import { Flight } from '../src/flight/flight.ts';
-import { Follow, holdOf, lean, NORMAL, reachOf, SENSITIVITIES, Swipe, tiltDirection } from '../src/steering.ts';
+import { Follow, holdOf, lean, leanInto, NORMAL, reachOf, SENSITIVITIES, Steady, Swipe, tiltDirection } from '../src/steering.ts';
 import { everyKit, seeded } from './pilot.ts';
 
 const near = (value: number, wanted: number, room = 0.01) => assert.ok(Math.abs(value - wanted) <= room, `${value} is not ${wanted}`);
@@ -268,4 +268,97 @@ test('a thumb with slow reactions gets through the course', () => {
     return flight.at;
   }).sort((one, other) => one - other);
   assert.ok(flown[10] > 1000, `${flown[10]} m halfway down the list`);
+});
+
+/** A hand never holds still: this many degrees off, `t` seconds in. */
+const trembling = (t: number, late = 0) => 0.6 * Math.sin(2 * Math.PI * 9 * t + late) + 0.3 * Math.sin(2 * Math.PI * 6.3 * t + late);
+
+test('a trembling hand is steadied, but a quick lean gets through at once', () => {
+  const steady = new Steady();
+  const held = Array.from({ length: 360 }, (_, i) => steady.next(5 + trembling(i / 60), 1 / 60)).slice(120);
+  assert.ok(Math.max(...held) - Math.min(...held) < 0.5, 'of the 1.8 degrees it trembles');
+  near((Math.max(...held) + Math.min(...held)) / 2, 5, 0.1);
+
+  const quick = new Steady();
+  quick.next(0, 1);
+  // 12 degrees in 0.15 seconds.
+  let late = 0;
+  for (let i = 1; i <= 30; i += 1) if (quick.next(12 * Math.min(1, i / 9), 1 / 60) < 9 && i >= 7) late += 1;
+  assert.ok(late <= 3, `${late} pictures late`);
+});
+
+test('steadying goes the short way round, and starts afresh after a pause', () => {
+  const steady = new Steady();
+  steady.next(179, 1);
+  for (let i = 0; i < 60; i += 1) assert.ok(Math.abs(steady.next(-179, 1 / 60)) > 178.9);
+  assert.equal(steady.next(20, 2), 20);
+  assert.equal(steady.next(25, 0), 20, 'two readings at the same moment');
+});
+
+test('levelling the phone stops him soon and holds his height, whatever he wears', () => {
+  for (const kit of everyKit) {
+    const flight = openAir(kit);
+    for (let i = 0; i < 24; i += 1) flight.step(1 / 60, leanInto({ x: 1, y: 0 }, flight));
+    const { x } = flight;
+    near(flight.y, 8, 0.05);
+    for (let i = 0; i < 90; i += 1) flight.step(1 / 60, leanInto({ x: 0, y: 0 }, flight));
+    const name = Object.values(kit).join(' ');
+    assert.ok(flight.x - x > 0 && flight.x - x < 1.5, `${name}: slid on ${flight.x - x} m`);
+    near(flight.vx, 0, 0.05);
+    near(flight.y, 8, 0.05);
+  }
+});
+
+test('tilting is never faster than the buttons', () => {
+  const tilted = openAir();
+  const pressed = openAir();
+  for (let i = 0; i < 40; i += 1) {
+    tilted.step(1 / 60, leanInto({ x: 1, y: 1 }, tilted));
+    pressed.step(1 / 60, { x: 1, y: 1 });
+    assert.ok(tilted.x <= pressed.x + 1e-9 && tilted.y <= pressed.y + 1e-9);
+  }
+});
+
+test('braking leaves some of the wind, and all of a gush', () => {
+  const blown = openAir();
+  const windy = { ...blown.conditions, push: 5 };
+  Object.defineProperty(blown, 'conditions', { get: () => windy, set: () => {} });
+  for (let i = 0; i < 90; i += 1) blown.step(1 / 60, leanInto({ x: 0, y: 0 }, blown));
+  near(blown.vx, 2, 0.1);
+
+  const thrown = openAir();
+  Object.assign(thrown, { vx: 20, gush: 0.8 });
+  for (let i = 0; i < 120; i += 1) thrown.step(1 / 60, leanInto({ x: 0, y: 0 }, thrown));
+  near(thrown.x, 20 / thrown.handling.settle, 0.4);
+});
+
+test('a trembling hand with slow reactions gets through the course by tilting', () => {
+  const rest = { roll: 0, pitch: 45 };
+  const flown = Array.from({ length: 21 }, (_, seed) => {
+    const flight = new Flight(FIRST_KIT, seeded(seed + 1));
+    const hand = { x: 0, y: 0 };
+    const [roll, pitch] = [new Steady(), new Steady()];
+    /** Where he was heading in the last 0.3 seconds. */
+    const seen: { x: number; y: number }[] = [];
+    while (flight.at < 3000 && !flight.crashed) {
+      const gap = flight.obstacles.find(({ at }) => at > flight.at)?.path ?? { x: 0, y: 8 };
+      seen.push({ x: gap.x - flight.x - flight.vx * 0.15, y: gap.y - flight.y - flight.vy * 0.15 });
+      if (seen.length > 18) {
+        const { x, y } = seen.shift()!;
+        // Leans more the further away the gap is, no faster than 60 degrees a second.
+        const towards = (now: number, wanted: number, most: number) => (
+          now + Math.max(-1, Math.min(1, Math.max(-most, Math.min(most, wanted)) - now)));
+        hand.x = towards(hand.x, x * 4, 20);
+        hand.y = towards(hand.y, y * 4, 15);
+      }
+      const t = flight.time;
+      const hold = {
+        roll: roll.next(rest.roll + hand.x + trembling(t), 1 / 60),
+        pitch: pitch.next(rest.pitch - hand.y + trembling(t, 2), 1 / 60),
+      };
+      flight.step(1 / 60, leanInto(tiltDirection(hold, rest), flight));
+    }
+    return flight.at;
+  }).sort((one, other) => one - other);
+  assert.ok(flown[10] > 1000, `${flown[10]} m halfway down the list: ${flown.map(Math.round)}`);
 });

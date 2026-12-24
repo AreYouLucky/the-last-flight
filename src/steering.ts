@@ -4,7 +4,7 @@ import type { Direction, Flight } from './flight/flight.ts';
 export const STEERINGS = [
   { id: 'follow', name: 'Swipe', about: 'Slide a finger anywhere to lead him. He stops when you stop.' },
   { id: 'joystick', name: 'Joystick', about: 'Slide a finger anywhere, and hold. The further you slide, the harder he turns.' },
-  { id: 'tilt', name: 'Tilt', about: 'Lean the phone left or right. Tip the top edge up to climb, down to dive.' },
+  { id: 'tilt', name: 'Tilt', about: 'Lean the phone left or right. Tip the top edge up to climb, down to dive. Level resets it.' },
   { id: 'buttons', name: 'Buttons', about: 'Press the round direction buttons. Swiping works too.' },
 ] as const;
 export type Steering = (typeof STEERINGS)[number]['id'];
@@ -103,7 +103,7 @@ const LEAD = { pull: 14, brake: 2 };
 const BLOWN = 0.2;
 
 /** What it takes to know how to steer him somewhere. */
-type Body = Pick<Flight, 'x' | 'y' | 'vx' | 'vy' | 'handling' | 'conditions'>;
+type Body = Pick<Flight, 'x' | 'y' | 'vx' | 'vy' | 'gush' | 'handling' | 'conditions'>;
 
 /** A finger anywhere on the screen, which leads him: he moves as far as the finger does, then stays there. */
 export class Follow {
@@ -202,15 +202,63 @@ export function holdOf(beta: number, gamma: number, turned: number): Hold {
 }
 
 /** Degrees of leaning before he turns at all, and before he turns fully. */
-const ROLL = { still: 2.5, full: 20 };
-const PITCH = { still: 2.5, full: 15 };
+const ROLL = { still: 1.5, full: 20 };
+const PITCH = { still: 1.5, full: 15 };
+
+/** The difference between two directions, in degrees, the short way round. */
+const turn = (degrees: number) => ((degrees + 540) % 360) - 180;
 
 /** Steers by how the phone is held now, compared with how it was held at the start. */
 export function tiltDirection(hold: Hold, rest: Hold, reach = 1): Direction {
-  const turn = (degrees: number) => ((degrees + 540) % 360) - 180;
   return {
     x: lean(hold.roll - rest.roll, ROLL.still, ROLL.full * reach),
     y: lean(turn(rest.pitch - hold.pitch), PITCH.still, PITCH.full * reach),
+  };
+}
+
+/** How many times a second a still hand may change the angle, and how much more for each degree a second it turns. */
+const STEADY = { slow: 1.5, faster: 0.05 };
+
+/** Takes the shaking of a hand out of an angle. A quick lean still gets through at once. */
+export class Steady {
+  private angle: number | null = null;
+  private speed = 0;
+
+  /** `seconds` is the time since the angle before this one. */
+  next(angle: number, seconds: number): number {
+    // After a pause, such as another app on the screen, it starts afresh.
+    if (this.angle === null || seconds > 0.5) {
+      this.speed = 0;
+      this.angle = angle;
+      return angle;
+    }
+    if (seconds <= 0) return this.angle;
+    const share = (often: number) => 1 - Math.exp(-2 * Math.PI * often * seconds);
+    const away = turn(angle - this.angle);
+    this.speed += (away / seconds - this.speed) * share(1);
+    this.angle = turn(this.angle + away * share(STEADY.slow + STEADY.faster * Math.abs(this.speed)));
+    return this.angle;
+  }
+}
+
+/**
+ * How hard he brakes when he flies faster than the phone asks for. Without this he slides on after
+ * it is level. It leaves 1 / (1 + BRAKE) of the wind: enough to notice, but no longer what ends most flights.
+ */
+const BRAKE = 1.5;
+
+/** The way to steer so his speed follows how far the phone leans, and he keeps his height while it is level. */
+export function leanInto({ x, y }: Direction, { vx, vy, gush, handling }: Body): Direction {
+  const { sideSpeed, climbSpeed, sink } = handling;
+  const limit = (value: number) => Math.min(1, Math.max(-1, value));
+  // A gush still throws him.
+  const brake = gush > 0 ? 0 : BRAKE;
+  const speedFor = (wanted: number, speed: number) => wanted - (speed - wanted) * brake;
+  const side = speedFor(x * sideSpeed, vx);
+  const rise = speedFor(y * climbSpeed, vy) + sink;
+  return {
+    x: limit(side / sideSpeed),
+    y: limit(rise / (rise > 0 ? climbSpeed + sink : climbSpeed - sink)),
   };
 }
 
@@ -225,10 +273,18 @@ export class Tilt {
   private hold: Hold | null = null;
   private rest: Hold | null = null;
   private listening = false;
+  private readonly roll = new Steady();
+  private readonly pitch = new Steady();
+  private readAt = 0;
 
   constructor() {
     // Turning the screen changes what level means.
     window.screen.orientation?.addEventListener('change', () => this.level());
+  }
+
+  /** True while the phone's sensor says how it is held. */
+  get works(): boolean {
+    return this.listening && this.hold !== null;
   }
 
   get direction(): Direction {
@@ -267,8 +323,11 @@ export class Tilt {
     window.removeEventListener('deviceorientation', this.read);
   }
 
-  private readonly read = ({ beta, gamma }: DeviceOrientationEvent): void => {
+  private readonly read = ({ beta, gamma, timeStamp }: DeviceOrientationEvent): void => {
     if (beta === null || gamma === null) return;
-    this.hold = holdOf(beta, gamma, window.screen.orientation?.angle ?? 0);
+    const { roll, pitch } = holdOf(beta, gamma, window.screen.orientation?.angle ?? 0);
+    const seconds = (timeStamp - this.readAt) / 1000;
+    this.readAt = timeStamp;
+    this.hold = { roll: this.roll.next(roll, seconds), pitch: this.pitch.next(pitch, seconds) };
   };
 }

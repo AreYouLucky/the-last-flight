@@ -43,7 +43,11 @@ With Swipe he goes where the finger leads him: 18 pixels for each metre. He stop
 stops, and holds his height and place when it lifts. Wind still blows him aside, a gush
 still throws him, and he can't turn faster than with the buttons.
 
-With the other ways, let go and he glides level, slowly sinking.
+Tilting sets his speed: he brakes when the phone comes back to level, and holds his height
+while it is. The shaking of a hand is taken out of the sensor first. Less than half of
+the wind is left, because more of it ended most tilted flights. The Level button makes the way the phone is held now level flight.
+
+With the joystick, the buttons and the keyboard, let go and he glides level, slowly sinking.
 
 The joystick and tilting steer more the further the finger slides or the phone leans. Fully
 over is the same as a direction button, so no way of steering is faster than another. A quick
