@@ -9,7 +9,7 @@ A chicken wishes he could fly. His own wings are no use, so he builds himself a
 pair of mechanical ones, straps them on and jumps off a cliff.
 
 It is a **3D** game seen **from behind the chicken**. The player steers him with
-**direction buttons**, as if flying the bird, through a canyon full of obstacles.
+**swipes, tilting or direction buttons**, as if flying the bird, through a canyon full of obstacles.
 
 > Changed on 24 December 2026. The first prototype was a flat 2D falling game.
 > It is kept in `archive/2d-falling`.
@@ -35,11 +35,16 @@ title screen.
 
 | Action | Phone | Desktop | Built |
 | --- | --- | --- | --- |
-| Steer left, right, up, down and diagonally | Round direction pad | Arrow keys or W A S D | Yes |
+| Steer left, right, up, down and diagonally | Swipe and hold anywhere. Or tilt the phone, or round direction buttons, chosen under Steering | Arrow keys, W A S D or round buttons | Yes |
 | Light a firework | Firework button | Space or Enter | Yes |
 | Pause | Button at the top right | P or Escape | Yes |
 
 Let go and he glides level, slowly sinking.
+
+Swiping and tilting steer more the further the finger slides or the phone leans. Fully over
+is the same as a direction button, so no way of steering is faster than another. A quick
+flick carries on for a moment. However the phone is held at take-off, or after a pause,
+counts as level. A swipe wins over tilting, so it also helps when there is no motion sensor.
 
 The game also pauses by itself when the page is hidden, such as during a phone call. It goes
 on after a countdown from three. Stopping from the pause screen keeps the points and coins.

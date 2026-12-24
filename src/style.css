@@ -58,6 +58,7 @@ section {
 [data-screen='workshop'] #workshop,
 [data-screen='board'] #board,
 [data-screen='music'] #music,
+[data-screen='steering'] #steering,
 [data-screen='shop'] #shop,
 [data-screen='missions'] #missions,
 [data-screen='paused'] #paused,
@@ -214,6 +215,48 @@ button:focus-visible {
 #sound[aria-pressed='true'] .off,
 [data-screen='board'] #sound {
   display: none;
+}
+
+/* Full screen, next to the sound button. */
+#full {
+  position: absolute;
+  z-index: 2;
+  top: var(--top);
+  left: calc(var(--edge) + 56px);
+  width: 48px;
+  padding: 0;
+}
+
+#full svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#full[aria-pressed='false'] .on,
+#full[aria-pressed='true'] .off,
+[data-screen='board'] #full {
+  display: none;
+}
+
+/* On a narrow phone the points need this room in flight. It is there again on pause. */
+@media (max-width: 600px) {
+  /* Below the corner buttons. */
+  #title #name {
+    margin-top: max(5vh, 54px);
+  }
+
+  [data-screen='flying'] #full,
+  [data-screen='ready'] #full,
+  [data-screen='crashed'] #full {
+    display: none;
+  }
 }
 
 .coffee {
@@ -373,6 +416,46 @@ button:focus-visible {
   display: none;
 }
 
+/* On phones: a small, quiet note at the side, above the firework button, so it
+   doesn't draw the eye away from him. */
+@media (max-width: 600px), (max-height: 520px) {
+  #finished {
+    position: absolute;
+    bottom: calc(var(--bottom) + 200px);
+    left: var(--edge);
+    max-width: min(44vw, 170px);
+    margin: 0;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgb(43 28 18 / 0.72);
+    color: var(--cream);
+    font-size: 14px;
+    line-height: 1.2;
+    text-align: left;
+    animation-name: note;
+  }
+}
+
+/* Held sideways there is room next to the firework button instead. */
+@media (max-height: 520px) {
+  #finished {
+    bottom: var(--bottom);
+    left: calc(var(--edge) + 112px);
+  }
+}
+
+@keyframes note {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  12%,
+  80% {
+    opacity: 1;
+  }
+}
+
 /* At the start of a flight: how to steer, or his missions. */
 #hint,
 #goals {
@@ -517,6 +600,34 @@ button:focus-visible {
 [data-screen='flying'] #pad,
 [data-screen='flying'] #fire {
   display: block;
+}
+
+[data-screen='flying']:is([data-steering='swipe'], [data-steering='tilt']) #pad {
+  display: none;
+}
+
+/* Where a finger landed to steer: a faint ring, with a dot that follows the finger. */
+#stick {
+  position: absolute;
+  top: -52px;
+  left: -52px;
+  width: 104px;
+  height: 104px;
+  border: 2px solid rgb(255 244 220 / 0.4);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+#stick::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgb(255 244 220 / 0.35);
+  translate: var(--dx) var(--dy);
 }
 
 /* The firework button, under the other thumb. */
@@ -855,6 +966,7 @@ button:focus-visible {
 
 #board,
 #music,
+#steering,
 #missions,
 #paused {
   justify-content: center;
@@ -866,12 +978,14 @@ button:focus-visible {
 
 #board .panel,
 #music .panel,
+#steering .panel,
 #missions .panel,
 #paused .panel {
   max-height: 100%;
 }
 
 #music .panel,
+#steering .panel,
 #missions .panel,
 #paused .panel {
   overflow-y: auto;
@@ -879,9 +993,27 @@ button:focus-visible {
 }
 
 #music h2,
+#steering h2,
 #missions h2,
 #paused h2 {
   text-align: center;
+}
+
+.steerings > .choices {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.steerings .item {
+  min-height: 52px;
+  padding: 6px;
+  text-align: center;
+}
+
+/* Only for touchscreens: a computer has the arrow keys. */
+html:not([data-touch]) :is(#to-steering, #paused .steerings, #paused .steering-note) {
+  display: none;
 }
 
 #music-note:empty {
@@ -1100,6 +1232,30 @@ button:disabled {
   #buy {
     min-height: 40px;
     padding-block: 4px;
+  }
+
+  #paused .panel {
+    scrollbar-width: none;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+
+  #paused h2 {
+    font-size: 24px;
+  }
+
+  #paused .goals {
+    gap: 5px;
+    font-size: 16px;
+  }
+
+  #paused .steerings .item {
+    min-height: 44px;
+  }
+
+  #paused .steering-note {
+    font-size: 15px;
+    line-height: 1.2;
   }
 
   /* At the side, between the buttons, so they don't hide him. */

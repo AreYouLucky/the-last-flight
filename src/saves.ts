@@ -1,4 +1,5 @@
 import { type Kit, readKit } from './flight/equipment.ts';
+import { STEERINGS, type Steering } from './steering.ts';
 
 // No game title in the keys, so a rename does not wipe anyone's progress.
 const BEST = 'chicken-3d.best-points';
@@ -13,6 +14,8 @@ const MISSIONS = 'chicken-3d.missions';
 const HOME = 'chicken-3d.been-home';
 const TRACK = 'chicken-3d.track';
 const SOUND = 'chicken-3d.sound';
+const STEERING = 'chicken-3d.steering';
+const STEERED = 'chicken-3d.steered-by';
 
 function read(key: string): string | null {
   try {
@@ -53,6 +56,14 @@ export function loadBest(): number {
 export const saveBest = (points: number) => write(BEST, String(points));
 export const soundOn = () => read(SOUND) !== 'off';
 export const saveSound = (on: boolean) => write(SOUND, on ? 'on' : 'off');
+/** How this player steers, or null if they never chose. */
+export const loadSteering = (): Steering | null => STEERINGS.find(({ id }) => id === read(STEERING))?.id ?? null;
+export const saveSteering = (steering: Steering) => write(STEERING, steering);
+/** True once this way of steering has been explained. */
+export const knowsSteering = (steering: Steering) => (read(STEERED) ?? '').split(' ').includes(steering);
+export const markSteering = (steering: Steering) => {
+  if (!knowsSteering(steering)) write(STEERED, `${read(STEERED) ?? ''} ${steering}`.trim());
+};
 export const loadTrack = () => read(TRACK);
 export const saveTrack = (id: string) => write(TRACK, id);
 /** Anything that was saved as JSON, or null if there is nothing usable. */

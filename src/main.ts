@@ -8,12 +8,14 @@ import { type Looks, Wardrobe, wareIn } from './flight/looks.ts';
 import { Missions } from './flight/missions.ts';
 import { MusicScreen } from './music-screen.ts';
 import {
-  beenHome, loadBest, loadKit, loadMissions, loadTrack, loadWardrobe, markHome, markStorySeen, saveBest, saveKit, saveMissions, saveSound,
-  saveTrack, saveWardrobe, soundOn, storySeen,
+  beenHome, knowsSteering, loadBest, loadKit, loadMissions, loadSteering, loadTrack, loadWardrobe, markHome, markSteering, markStorySeen,
+  saveBest, saveKit, saveMissions, saveSound, saveSteering, saveTrack, saveWardrobe, soundOn, storySeen,
 } from './saves.ts';
 import { ShopScreen } from './shop-screen.ts';
 import { Sound } from './sound/sound.ts';
 import { trackCalled } from './sound/tracks.ts';
+import { SteeringScreen } from './steering-screen.ts';
+import { hintFor, type Steering } from './steering.ts';
 import { Story, standAtCliff, titleCamera } from './story.ts';
 import { Controls, type Screen, ui } from './ui.ts';
 import { BANG, FEATHERS, GLITTER, LEAVES, PLUMES, RUBBLE, SPARKS, SPLASH, SPLINTERS, TIMBER, stars } from './world/particles.ts';
@@ -163,6 +165,14 @@ function showBoard(): void {
   void board.open();
 }
 
+/** Wakes up the motion sensor if he is steered with it. Runs from the tap that starts the flight. */
+function steer(): void {
+  controls.level();
+  void controls.use(steering).then((problem) => {
+    if (problem && (screen === 'flying' || screen === 'ready')) ui.alert('No tilt here: swipe to steer');
+  });
+}
+
 function startFlight(): void {
   standAtCliff(stage);
   if (screen === 'over') titleCamera(stage, 0);
@@ -182,7 +192,9 @@ function startFlight(): void {
   cluckDue = 2.5;
   ui.missions(missions);
   show('flying');
-  ui.takeOff(best === 0);
+  steer();
+  ui.takeOff(best === 0 || (touchscreen && !knowsSteering(steering)) ? hintFor(steering) : '');
+  markSteering(steering);
 }
 
 function pause(): void {
@@ -199,6 +211,7 @@ function getReady(): void {
   (document.activeElement as HTMLElement | null)?.blur();
   ui.score(flight);
   ui.clearTakeOff();
+  steer();
   show('ready');
 }
 
@@ -303,7 +316,7 @@ function celebrate(news: Happening): void {
 }
 
 /** The screens he can take off from. */
-const FROM_MENU: Screen[] = ['title', 'workshop', 'board', 'music', 'shop', 'missions'];
+const FROM_MENU: Screen[] = ['title', 'workshop', 'board', 'music', 'steering', 'shop', 'missions'];
 
 /** Space, Enter, or a press on a Fly button. */
 function confirm(): void {
@@ -319,6 +332,17 @@ const controls = new Controls(() => {
   if (screen === 'title') startFlight();
 }, confirm);
 const board = new BoardScreen();
+
+const touchscreen = navigator.maxTouchPoints > 0;
+document.documentElement.toggleAttribute('data-touch', touchscreen);
+/** Computers keep the buttons on the screen, for the mouse. */
+let steering: Steering = loadSteering() ?? (touchscreen && matchMedia('(pointer: coarse)').matches ? 'swipe' : 'buttons');
+ui.app.dataset.steering = steering;
+new SteeringScreen(steering, (chosen) => {
+  steering = chosen;
+  saveSteering(chosen);
+  return controls.use(chosen);
+});
 new WorkshopScreen(kit, changeKit);
 const shop = new ShopScreen(wardrobe, dress, (bought) => {
   saveWardrobe(wardrobe.state);
@@ -368,11 +392,13 @@ function fly(dt: number): void {
   );
   // His head stays level and looks where he is going.
   chicken.head.rotation.set(-climbing * 0.2, -sideways * 0.35, sideways * 0.4);
-  pose.fold = direction.y < 0 ? 0.45 : 0;
-  pose.strength = direction.y > 0 ? 0.62 : 0.16;
-  pose.flap = direction.y > 0 ? 17 : 5;
+  // Tiny movements of a finger or phone don't count.
+  const rising = direction.y > 0.15;
+  pose.fold = direction.y < -0.15 ? 0.45 : 0;
+  pose.strength = rising ? 0.62 : 0.16;
+  pose.flap = rising ? 17 : 5;
   const beat = Math.floor(chicken.beat / (Math.PI * 2));
-  if (beat !== beats && direction.y > 0) sound.play('flap');
+  if (beat !== beats && rising) sound.play('flap');
   beats = beat;
   // Tipped so the canvas shows from behind.
   pose.twist = 0.5 - climbing * 0.25;
@@ -469,6 +495,7 @@ function tick(dt: number): void {
   if (screen === 'ready') {
     const left = Math.ceil(COUNTDOWN - time);
     if (left <= 0) {
+      controls.level();
       ui.show('flying');
       screen = 'flying';
     } else if (ui.count(left)) sound.play('count');
@@ -491,7 +518,7 @@ function tick(dt: number): void {
   if (screen === 'workshop' || screen === 'shop') turnAround();
   if (screen === 'shop') showTrail(dt);
   if (FROM_MENU.includes(screen) || screen === 'flying') chatter(dt);
-  if (screen === 'title' || screen === 'board' || screen === 'music' || screen === 'missions') {
+  if (screen === 'title' || screen === 'board' || screen === 'music' || screen === 'steering' || screen === 'missions') {
     titleCamera(stage, time);
     chicken.pose.strength = 0.08;
   } else if (screen === 'flying') {
@@ -541,13 +568,46 @@ ui.sound.addEventListener('click', (event) => {
   // After a tap, Space should fire a firework again, not press this button.
   if (event.detail > 0) ui.sound.blur();
 });
+
+// Some browsers can't do this, such as Safari on iPhones. There the button stays hidden.
+ui.full.hidden = !document.fullscreenEnabled;
+/** True while our own button is closing full screen. */
+let closingFull = false;
+
+async function switchFull(): Promise<void> {
+  if (!document.fullscreenEnabled) return;
+  try {
+    if (document.fullscreenElement) {
+      closingFull = true;
+      await document.exitFullscreen();
+    } else {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    }
+  } catch {
+    closingFull = false; // The browser said no. The game plays on as it was.
+  }
+}
+ui.full.addEventListener('click', (event) => {
+  void switchFull();
+  if (event.detail > 0) ui.full.blur();
+});
+document.addEventListener('fullscreenchange', () => {
+  const full = document.fullscreenElement !== null;
+  ui.full.setAttribute('aria-pressed', String(full));
+  // Escape, or the back button on a phone, closes full screen without telling the game.
+  if (!full && !closingFull) pause();
+  closingFull = false;
+});
+
 window.addEventListener('keydown', (event) => {
   const typing = event.target instanceof HTMLInputElement;
   if ((event.code === 'KeyP' || event.code === 'Escape') && !event.repeat && !typing) {
     if (screen === 'paused') getReady();
     else pause();
   }
-  if (event.code === 'KeyM' && !event.repeat && !typing && !event.ctrlKey && !event.metaKey) switchSound();
+  if (event.repeat || typing || event.ctrlKey || event.metaKey) return;
+  if (event.code === 'KeyM') switchSound();
+  if (event.code === 'KeyF') void switchFull();
 });
 stage.weather.onFlash = () => sound.play('thunder');
 
@@ -574,6 +634,7 @@ document.addEventListener('visibilitychange', () => {
 });
 onClick('.to-title', showTitle);
 onClick('#to-music', () => show('music'));
+onClick('#to-steering', () => show('steering'));
 ui.replay.addEventListener('click', startStory);
 ui.skip.addEventListener('click', () => (screen === 'ending' ? leaveEnding() : showTitle()));
 

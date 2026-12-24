@@ -2,6 +2,7 @@ import { COFFEE_URL, GAME_TITLE, TUNING } from './config.ts';
 import type { Direction, Flight, Happening } from './flight/flight.ts';
 import { type Mission, type Missions, missionText } from './flight/missions.ts';
 import { type Conditions, type Sky, isWild } from './flight/weather.ts';
+import { type Steering, Swipe, Tilt } from './steering.ts';
 
 const SKY_NAMES: Record<Sky, string> = {
   clear: '', wind: 'Wind', rain: 'Rain', fog: 'Fog', storm: 'Storm', snow: 'Snow', sand: 'Sandstorm',
@@ -17,7 +18,7 @@ const GAINS: Record<Happening['kind'], string> = {
 /** What makes him stronger. */
 export const isPower = (kind: Happening['kind']) => kind === 'push' || kind === 'clone' || kind === 'rebirth' || kind === 'firework';
 
-export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'shop' | 'missions' | 'ending' | 'flying' | 'paused' | 'ready' | 'crashed' | 'over';
+export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'steering' | 'shop' | 'missions' | 'ending' | 'flying' | 'paused' | 'ready' | 'crashed' | 'over';
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -43,6 +44,7 @@ export const ui = {
   over: find('#over'),
   fire: find<HTMLButtonElement>('#fire'),
   sound: find<HTMLButtonElement>('#sound'),
+  full: find<HTMLButtonElement>('#full'),
   resume: find<HTMLButtonElement>('#resume'),
 
   setup(): void {
@@ -106,10 +108,10 @@ export const ui = {
     write('#finished', `${missionText(mission)}: done! +${reward} coins`);
     restart(find('#finished'));
   },
-  /** What is shown at the start of a flight: how to steer for a new player, or else his missions. */
-  takeOff(isNew: boolean): void {
-    write('#hint', isNew ? 'Hold a direction to steer. Fly through the gaps!' : '');
-    find('#goals').hidden = isNew;
+  /** What is shown at the start of a flight: how to steer if that is new, or else his missions. */
+  takeOff(hint: string): void {
+    write('#hint', hint);
+    find('#goals').hidden = hint !== '';
     restart(find('#hint'));
     restart(find('#goals'));
   },
@@ -171,10 +173,13 @@ const KEYS: Record<string, [number, number]> = {
   KeyA: [-1, 0], KeyD: [1, 0], KeyW: [0, 1], KeyS: [0, -1],
 };
 
-/** The direction buttons: on screen, and on the keyboard. */
+/** Every way to steer: swiping, tilting, the direction buttons and the keyboard. */
 export class Controls {
   private readonly keys = new Set<string>();
   private readonly pad = find('#pad');
+  private readonly stick = find('#stick');
+  private readonly swipe = new Swipe();
+  private readonly tilt = new Tilt();
   private touch: { id: number; x: number; y: number } | null = null;
 
   /** `onDirection` runs on each new direction press, `onConfirm` on Space or Enter. */
@@ -222,16 +227,51 @@ export class Controls {
       });
     }
     this.pad.addEventListener('contextmenu', (event) => event.preventDefault());
+
+    ui.app.addEventListener('pointerdown', (event) => {
+      const { screen } = ui.app.dataset;
+      if (event.pointerType === 'mouse' || (screen !== 'flying' && screen !== 'ready')) return;
+      if ((event.target as HTMLElement).closest('button, a, #pad')) return;
+      this.swipe.press(event.pointerId, event.clientX, event.clientY, performance.now());
+      this.paintStick(event);
+    });
+    window.addEventListener('pointermove', (event) => {
+      this.swipe.move(event.pointerId, event.clientX, event.clientY);
+      this.paintStick(event);
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+      window.addEventListener(type, (event) => {
+        this.swipe.release(event.pointerId, performance.now());
+        this.paintStick(event);
+      });
+    }
+  }
+
+  /** Changes how to steer. Call it from a tap. Finishes with what went wrong, or ''. */
+  async use(steering: Steering): Promise<string> {
+    ui.app.dataset.steering = steering;
+    if (steering === 'tilt') return this.tilt.start();
+    this.tilt.stop();
+    return '';
+  }
+
+  /** At take-off: however the phone is held now is level flight. */
+  level(): void {
+    this.tilt.level();
   }
 
   get direction(): Direction {
-    let x = this.touch?.x ?? 0;
-    let y = this.touch?.y ?? 0;
+    let { x, y } = this.tilt.direction;
+    const swiped = this.swipe.direction(performance.now());
+    // A finger on the screen counts for more than how the phone is held.
+    if (this.swipe.start || swiped.x !== 0 || swiped.y !== 0) ({ x, y } = swiped);
+    if (this.touch) ({ x, y } = this.touch);
     for (const code of this.keys) {
       x += KEYS[code][0];
       y += KEYS[code][1];
     }
-    return { x: Math.sign(x), y: Math.sign(y) };
+    const limit = (value: number) => Math.min(1, Math.max(-1, value));
+    return { x: limit(x), y: limit(y) };
   }
 
   /** Turns the thumb's place on the pad into one of eight directions. */
@@ -251,12 +291,26 @@ export class Controls {
   private release(): void {
     this.keys.clear();
     this.touch = null;
+    this.swipe.stop();
+    this.stick.hidden = true;
     this.paint();
   }
 
   private paint(): void {
     const { x, y } = this.direction;
-    this.pad.dataset.x = String(x);
-    this.pad.dataset.y = String(y);
+    this.pad.dataset.x = String(Math.sign(x));
+    this.pad.dataset.y = String(Math.sign(y));
+  }
+
+  /** A faint ring where the finger landed, with a dot under the finger. */
+  private paintStick(finger: PointerEvent): void {
+    const { start } = this.swipe;
+    this.stick.hidden = !start;
+    if (!start) return;
+    // Another finger, such as the one on the firework button, doesn't count.
+    if (!this.swipe.holds(finger.pointerId)) return;
+    this.stick.style.translate = `${start.x}px ${start.y}px`;
+    this.stick.style.setProperty('--dx', `${finger.clientX - start.x}px`);
+    this.stick.style.setProperty('--dy', `${finger.clientY - start.y}px`);
   }
 }

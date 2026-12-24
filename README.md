@@ -18,11 +18,19 @@ Then open http://localhost:5180. To play on a phone on the same Wi-Fi, use
 
 ## Controls
 
-Steer with the round direction pad, the arrow keys or W A S D. The firework button,
+On a phone, swipe and hold anywhere on the screen to steer: the further you slide, the
+harder he turns. **Steering**, on the title and pause screens, switches to tilting the phone
+or to round direction buttons. Tilting needs an https address, so it works online but not
+over Wi-Fi with `npm run dev -- --host`. On a computer, use the arrow keys, W A S D or the
+round buttons.
+
+The firework button,
 Space or Enter lights a firework in flight. Space or Enter also starts a flight, and
 skips to the next scene of the story. P, Escape or the button at the
 top right pauses. The button at the top left, or M, turns the
-sound off and on. Browsers only allow sound after the first press.
+sound off and on. Browsers only allow sound after the first press. The button next to
+it, or F, turns full screen on and off. It is hidden where the browser can't do that,
+as on iPhones, and during a flight on narrow phones.
 
 ## Tuning
 
@@ -59,7 +67,8 @@ run `npm run dev`.
 | `src/flight` | The rules: movement, equipment, weather, places, obstacles, flyers, pickups, missions, shop and hits. No drawing |
 | `src/world` | Everything drawn in 3D: chicken, equipment, places, weather, flyers, the eagle, pickups, workshop |
 | `src/story.ts` | The opening story and the ending, scene by scene |
-| `src/ui.ts` | Screens, words and direction buttons |
+| `src/ui.ts` | Screens, words and controls |
+| `src/steering.ts` | How swipes and tilting turn into steering |
 | `src/workshop-screen.ts` | Picking equipment and colours |
 | `src/shop-screen.ts` | Buying looks with coins |
 | `src/board.ts`, `src/board-screen.ts` | The leaderboard |

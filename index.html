@@ -26,6 +26,7 @@
           <button class="to-missions" type="button">Missions</button>
           <button class="to-board" type="button">Leaderboard</button>
           <button id="to-music" type="button">Music</button>
+          <button id="to-steering" type="button">Steering</button>
           <button id="replay" type="button">Story</button>
           <button id="to-ending" type="button" hidden>Ending</button>
           <a class="coffee" target="_blank" rel="noopener">
@@ -81,10 +82,24 @@
         </div>
       </section>
 
+      <section id="steering">
+        <div class="panel">
+          <h2>Steering</h2>
+          <div class="steerings"></div>
+          <p class="steering-note" role="status"></p>
+          <div class="actions">
+            <button class="fly primary" type="button">Fly</button>
+            <button class="to-title" type="button">Back</button>
+          </div>
+        </div>
+      </section>
+
       <section id="paused">
         <div class="panel">
           <h2>Paused</h2>
           <ul class="goals"></ul>
+          <div class="steerings"></div>
+          <p class="steering-note" role="status"></p>
           <div class="actions">
             <button id="resume" class="primary" type="button">Fly on</button>
             <button id="stop" type="button">Stop here</button>
@@ -166,6 +181,13 @@
         </svg>
       </button>
 
+      <button id="full" type="button" aria-label="Full screen" aria-pressed="false" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path class="off" d="M4.5 9.5v-5h5M14.5 4.5h5v5M19.5 14.5v5h-5M9.5 19.5h-5v-5" />
+          <path class="on" d="M9.5 4.5v5h-5M19.5 9.5h-5v-5M14.5 19.5v-5h5M4.5 14.5h5v5" />
+        </svg>
+      </button>
+
       <button id="pause" type="button" aria-label="Pause">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" /></svg>
       </button>
@@ -179,6 +201,8 @@
         </svg>
         <span id="fireworks"></span>
       </button>
+
+      <div id="stick" aria-hidden="true" hidden></div>
 
       <div id="pad" role="group" aria-label="Direction buttons" data-x="0" data-y="0">
         <i class="up"></i><i class="right"></i><i class="down"></i><i class="left"></i>

@@ -5,7 +5,7 @@ import { PICKUP_REACH, type Pickup } from './pickups.ts';
 import { PLACE_NAMES, placeAt } from './places.ts';
 import { type Conditions, Weather, isWild } from './weather.ts';
 
-/** Which way the direction buttons point: -1, 0 or 1 on each axis. */
+/** Which way he is steered, from -1 to 1 on each axis. The buttons only give -1, 0 or 1. */
 export interface Direction {
   x: number;
   y: number;
@@ -119,10 +119,12 @@ export class Flight {
     const { push, lift, drag, sink } = this.conditions;
 
     const ease = (value: number, target: number, rate: number) => target + (value - target) * Math.exp(-rate * dt);
-    const rate = (input: number) => (input === 0 ? handling.settle : handling.response * (1 - drag));
-    const climb = direction.y * handling.climbSpeed * (1 - drag);
+    const rate = (input: number) => handling.settle * (1 - Math.abs(input)) + handling.response * (1 - drag) * Math.abs(input);
+    // Between gliding, which slowly sinks, and climbing or diving as fast as he can.
+    const steep = Math.abs(direction.y);
+    const climb = (-handling.sink - sink) * (1 - steep) + direction.y * handling.climbSpeed * (1 - drag);
     this.vx = ease(this.vx, direction.x * handling.sideSpeed + push, rate(direction.x));
-    this.vy = ease(this.vy, (direction.y === 0 ? -handling.sink - sink : climb) + lift, rate(direction.y));
+    this.vy = ease(this.vy, climb + lift, rate(direction.y));
     const { firework, gush } = TUNING;
     const rush = this.boost > 0 ? firework.speed : this.gush > 0 ? gush.speed : 1;
     this.speed = ease(this.speed, speedAt(this.at) * handling.speed * rush, rush > 1 ? 6 : 2);
