@@ -11,7 +11,8 @@ export interface Entry {
   name: string;
   points: number;
   metres: number;
-  wings: string;
+  /** Not on the daily board, where everyone wears the same. */
+  wings?: string;
 }
 
 export interface Submission {
@@ -21,6 +22,8 @@ export interface Submission {
   metres: number;
   seconds: number;
   kit: Kit;
+  /** Set for a daily flight, which has a board of its own. */
+  day?: string | null;
 }
 
 export const NAME_HELP = 'Use 2 to 16 letters or numbers.';
@@ -46,8 +49,26 @@ export async function bestFlights(): Promise<Entry[]> {
   return (await ask('flights?select=name,points,metres,wings&order=points.desc,flown_at.asc&limit=20')) as Entry[];
 }
 
+export async function bestToday(day: string): Promise<Entry[]> {
+  return (await ask(`daily_flights?select=name,points,metres&day=eq.${day}&order=points.desc,flown_at.asc&limit=20`)) as Entry[];
+}
+
+/** True if this went wrong because the script for the daily flight was not run in Supabase yet. */
+export const isMissing = (error: unknown) => error instanceof Error && /could not find|does not exist|not found/i.test(error.message);
+
+/** Changes a player's name on a leaderboard they are on. Sends the shortest flight there is: it never replaces a better one, but the name always changes. */
+export const renamePlayer = (player: string, name: string, kit: Kit, day: string | null) => submitFlight({ player, name, kit, day, points: 1, metres: 1, seconds: 1 });
+
 /** Sends a flight and returns the player's place on the board. */
-export async function submitFlight({ player, name, points, metres, seconds, kit }: Submission): Promise<number> {
+export async function submitFlight({ player, name, points, metres, seconds, kit, day }: Submission): Promise<number> {
+  if (day) {
+    return Number(await ask('rpc/submit_daily_flight', {
+      method: 'POST',
+      body: JSON.stringify({
+        p_day: day, p_player: player, p_name: name, p_points: points, p_metres: metres, p_seconds: Math.round(seconds * 100) / 100,
+      }),
+    }));
+  }
   const place = await ask('rpc/submit_flight', {
     method: 'POST',
     body: JSON.stringify({

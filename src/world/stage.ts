@@ -7,11 +7,15 @@ import { Chicken } from './chicken.ts';
 import type { Boss } from '../flight/bosses.ts';
 import { BossView } from './bosses.ts';
 import { Eagle } from './eagle.ts';
+import { Beings } from './beings.ts';
 import { Flyers } from './flyers.ts';
+import { Gates } from './gates.ts';
 import { Hazards } from './hazards.ts';
 import { Obstacles } from './obstacles.ts';
 import { Particles } from './particles.ts';
 import { POWER_COLORS, Pickups, swordShape } from './pickups.ts';
+import { type Journey, PortalView } from './portal.ts';
+import { AIRS, RealmScenery } from './realms.ts';
 import { Scenery, groundHeight } from './scenery.ts';
 import { PALETTE, ball, bend, box, cone, damp, piece, rod, sheet, solid } from './shapes.ts';
 import { WeatherView } from './weather.ts';
@@ -111,6 +115,12 @@ export class Stage {
     nomads: [new BossView('nomads')],
   };
   private readonly pickups = new Pickups();
+  private readonly gates = new Gates();
+  private readonly beings = new Beings();
+  private readonly portals = new PortalView();
+  private readonly realms = new RealmScenery();
+  /** The world behind the portal he went through, if he isn't back yet. */
+  journey: Journey | null = null;
   /** The ring that spreads out when he pushes everything away. */
   private readonly wave = new THREE.Mesh(
     new THREE.TorusGeometry(1, 0.05, 6, 48),
@@ -161,6 +171,7 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
+    this.gates.prepare();
 
     this.scene.fog = this.weather.fog;
     this.sun.castShadow = true;
@@ -177,7 +188,7 @@ export class Stage {
     this.streaks.frustumCulled = false;
     for (let i = 0; i < STREAKS; i++) this.streakSpots.push(new THREE.Vector3(0, 0, 100));
 
-    this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group, ...Object.values(this.bosses).flat().map(({ root }) => root),
+    this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group, this.gates.group, this.beings.group, this.portals.group, this.realms.group, ...Object.values(this.bosses).flat().map(({ root }) => root),
       this.wave, this.sword, this.cut, this.bubble, ...this.rings, ...this.auras, this.glow, this.flock.group, this.streaks, this.weather.group);
     this.scene.add(
       this.outdoors, this.workshop.group, this.chicken.root, ...this.clones.map(({ root }) => root), this.particles.mesh,
@@ -236,14 +247,22 @@ export class Stage {
   }
 
   /** Draws what is in his way, and what he can collect. `fighting` is the boss that is after him. */
-  show(obstacles: readonly Obstacle[], pickups: readonly Pickup[], fighting: { kind: Boss; count: number } | null = null, dt = 0, cobs: readonly Cob[] = []): void {
+  show(obstacles: readonly Obstacle[], pickups: readonly Pickup[], fighting: { kind: Boss; count: number } | null = null, dt = 0, cobs: readonly Cob[] = [], heading = 1): void {
     this.obstacles.update(obstacles, this.at);
     this.hazards.update(obstacles, this.at, this.time);
     this.flyers.update(obstacles, this.at, this.time, this.hazards);
+    this.beings.update(obstacles, this.at, this.time, this.hazards);
+    this.portals.update(obstacles, pickups, this.journey, this.at, this.time);
     this.pickups.update(pickups, this.at, this.time, cobs);
+    this.gates.update(obstacles, this.at, this.time, dt, heading);
     for (const [kind, views] of Object.entries(this.bosses)) {
       views.forEach((view, i) => view.update(obstacles, this.at, this.time, dt, fighting?.kind === kind && i < fighting.count));
     }
+  }
+
+  /** The boss shakes from a hit. */
+  flinch(kind: Boss): void {
+    for (const view of this.bosses[kind]) view.flinch();
   }
 
   hideBosses(): void {
@@ -393,8 +412,14 @@ export class Stage {
     if (this.workshop.group.visible) {
       this.workshop.update(dt, this.time);
     } else {
-      this.scenery.update(this.at, dt, this.camera);
-      this.weather.update(dt, this.conditions, wind * 44, this.camera.position, this.at);
+      const realm = this.journey?.realm ?? null;
+      const air = realm ? AIRS[realm] : undefined;
+      if (realm) this.scenery.leave(this.camera);
+      else this.scenery.update(this.at, dt, this.camera);
+      this.realms.update(realm, this.at, this.time, dt, wind * 44, this.camera.position);
+      this.weather.update(dt, this.conditions, wind * 44, this.camera.position, this.at, air);
+      this.daylight.color.copy(air?.light ?? DAYLIGHT);
+      this.daylight.groundColor.copy(air?.ground ?? GROUND_LIGHT);
       const night = this.conditions?.night ?? 0;
       this.scenery.gloom = Math.max(this.conditions?.gloom ?? 0, night * 0.75);
       this.glow.intensity = night * 14;
@@ -403,7 +428,7 @@ export class Stage {
       this.sun.intensity = 2.7 * this.weather.sunlight;
       this.daylight.intensity = 1.7 * this.weather.daylight;
       this.meadow.position.z = this.at;
-      this.meadow.visible = this.at < 60;
+      this.meadow.visible = this.at < 60 && !realm;
       this.flock.update(this.time);
       this.blow(dt, wind);
       this.sun.target.position.copy(this.chicken.root.position);
@@ -441,6 +466,8 @@ export class Stage {
   }
 }
 
+const DAYLIGHT = new THREE.Color(0xdcefff);
+const GROUND_LIGHT = new THREE.Color(0xd99a66);
 const GLOW_OFFSET = new THREE.Vector3(0, 4, 10);
 const streak = new THREE.Matrix4();
 /** Some players get dizzy from a changing view. */

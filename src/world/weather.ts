@@ -1,51 +1,13 @@
 import * as THREE from 'three';
 import { type Place, placeAt, shareOf } from '../flight/places.ts';
 import type { Conditions } from '../flight/weather.ts';
+import { Falling } from './falling.ts';
+import type { Air } from './realms.ts';
 import { PALETTE, damp } from './shapes.ts';
 
 const DROPS = 420;
 const FLAKES = 520;
-/** The box around the camera that rain and snow fall in. */
-const BOX = new THREE.Vector3(36, 24, 46);
-
 const CLEAR: Conditions = { sky: 'clear', push: 0, lift: 0, drag: 0, sink: 0, sight: 1, rain: 0, snow: 0, sand: 0, gloom: 0, mist: 0, night: 0, dread: 0 };
-
-/** Rain or snow: a cloud of bits that wraps around the camera. */
-class Falling {
-  readonly mesh: THREE.InstancedMesh;
-  private readonly spots: THREE.Vector3[];
-  private readonly dummy = new THREE.Object3D();
-
-  constructor(shape: THREE.BufferGeometry, color: number, opacity: number, count: number) {
-    this.mesh = new THREE.InstancedMesh(
-      shape, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, fog: false }), count,
-    );
-    this.mesh.frustumCulled = false;
-    this.spots = Array.from({ length: count }, () => new THREE.Vector3().random().multiply(BOX));
-  }
-
-  /** `amount` is the share of the bits to show, from 0 to 1. */
-  update(dt: number, amount: number, velocity: THREE.Vector3, camera: THREE.Vector3): void {
-    const count = Math.floor(this.spots.length * amount);
-    this.mesh.count = count;
-    this.mesh.visible = count > 0;
-    if (count === 0) return;
-
-    // Points along the way it falls.
-    this.dummy.quaternion.setFromUnitVectors(UP, way.copy(velocity).normalize());
-    const wrap = (value: number, size: number) => ((value % size) + size) % size;
-    for (let i = 0; i < count; i++) {
-      const spot = this.spots[i].addScaledVector(velocity, dt);
-      spot.set(wrap(spot.x, BOX.x), wrap(spot.y, BOX.y), wrap(spot.z, BOX.z));
-      this.dummy.position.set(
-        camera.x + spot.x - BOX.x / 2, camera.y + spot.y - BOX.y / 2, camera.z + spot.z - BOX.z - 2,
-      );
-      this.dummy.updateMatrix();
-      this.mesh.setMatrixAt(i, this.dummy.matrix);
-    }
-    this.mesh.instanceMatrix.needsUpdate = true;
-  }
-}
 
 /** Everything the weather changes on screen: sky, light, haze, rain, snow and lightning. */
 export class WeatherView {
@@ -76,10 +38,21 @@ export class WeatherView {
     this.group.add(this.rain.mesh, this.snow.mesh, this.sand.mesh, this.bolt);
   }
 
-  /** `at` is how far he has flown: each place has its own air. */
-  update(dt: number, now: Conditions = CLEAR, speed: number, camera: THREE.Vector3, at: number): void {
+  /** `at` is how far he has flown: each place has its own air. `elsewhere` is the air of another world, if he is there. */
+  update(dt: number, now: Conditions = CLEAR, speed: number, camera: THREE.Vector3, at: number, elsewhere?: Air): void {
     const { gloom, mist, sand, night, dread } = now;
     this.lightning(dt, now, camera);
+    if (elsewhere) {
+      this.fog.color.copy(elsewhere.haze);
+      this.skyLow.copy(elsewhere.low);
+      this.skyTop.copy(elsewhere.top).lerp(WHITE, this.flash * 0.3);
+      this.fog.near = elsewhere.near;
+      this.fog.far = elsewhere.far;
+      this.sunlight = elsewhere.sun;
+      this.daylight = elsewhere.day + this.flash * 0.8;
+      for (const falling of [this.rain, this.snow, this.sand]) falling.update(dt, 0, velocity, camera);
+      return;
+    }
 
     const { place, before, share } = placeAt(at);
     const [old, air] = [AIR[before], AIR[place]];
@@ -141,7 +114,6 @@ export class WeatherView {
   }
 }
 
-const UP = new THREE.Vector3(0, 1, 0);
 const TOP_GLOOM = new THREE.Color(0x3e4a57);
 const air = (haze: number, low: number, top: number) => (
   { haze: new THREE.Color(haze), low: new THREE.Color(low), top: new THREE.Color(top) }
@@ -163,4 +135,3 @@ const DREAD_TOP = new THREE.Color(0x16040a);
 const dark = new THREE.Color();
 const WHITE = new THREE.Color(0xffffff);
 const velocity = new THREE.Vector3();
-const way = new THREE.Vector3();

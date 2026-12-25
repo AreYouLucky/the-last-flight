@@ -54,7 +54,7 @@ export const TUNING = {
   /**
    * The first boss comes at the score `first`, the others between `least` and `most` points
    * after the one before has gone. In later stages that is times what points are
-   * worth. A boss makes so many `sets` of attacks, from `ahead`
+   * worth. A boss makes so many `sets` of attacks, and more in later stages: see `rage`. It comes from `ahead`
    * metres in front of him, throws feathers and swoops at him.
    */
   bosses: {
@@ -66,7 +66,31 @@ export const TUNING = {
     leap: 30,
     /** How long Medusa turns him to stone. */
     freeze: 0.2,
+    /** How many attacks a boss loses when he hits it with a firework or a sword. */
+    wound: 2,
   },
+
+  /**
+   * After a boss he flies through one of three gates, this far `aside` from each other. Time slows
+   * down to `speed` for so many `metres` before them. He can get each gift at most so many times.
+   */
+  gates: {
+    aside: 6.2, height: 8, metres: 80, speed: 0.5,
+    most: { heart: 3, coins: 3, magnet: 2, firework: Infinity, sword: Infinity, shield: Infinity, luck: 2, small: 2 },
+    /** What a gift of luck adds to the share of eggs and fireworks, and what is left of his size with each gift of that. */
+    luck: 0.6, small: 0.85,
+    /** With the gift of a magnet he always pulls in coins from this far, and further with a second. */
+    pull: 13,
+  },
+
+  /**
+   * After so many obstacles a portal opens beside the way, `aside` from it. It leads to another world for about
+   * `seconds`, where most ways have coins. When he comes back nothing can hurt him for `safe` seconds.
+   */
+  warp: { first: { least: 7, most: 10 }, rest: { least: 14, most: 20 }, aside: 4.6, seconds: 15, coins: 0.7, safe: 2 },
+
+  /** In the daily flight every obstacle counts for this many points, so the same dangers come for everyone. */
+  daily: 90,
 
   /** A new place every so many metres. Each one blends into the next. */
   places: { metres: 700, blend: 90 },
@@ -90,11 +114,16 @@ export const TUNING = {
   powerShares: { push: 6.6, clone: 6, rebirth: 4.6, slow: 2.4, magnet: 2.2, golden: 1.8, tiny: 2.4, corn: 2.4, sword: 3, shield: 3, lantern: 4 },
 
   /** On top of one point for every metre. */
-  points: { coin: 10, gush: 20, smash: 25, push: 10, slice: 10, corn: 10, close: 15, home: 500, boss: { eagle: 300, dragon: 400, medusa: 400, aliens: 400, yeti: 350, zeus: 450, poseidon: 450, nomads: 350 } },
+  points: { coin: 10, gush: 20, smash: 25, push: 10, slice: 10, corn: 10, close: 15, home: 500, warp: 200, boss: { eagle: 300, dragon: 400, medusa: 400, aliens: 400, yeti: 350, zeus: 450, poseidon: 450, nomads: 350 } },
   /** Coins are worth this many times more in wild weather: storm, sandstorm and snow. */
   wildCoins: 2,
   /** Passing an obstacle with less than this much room to spare is a close call. In metres. */
-  closeCall: 0.6,
+  closeCall: 0.8,
+  /**
+   * Close calls in a row count more: twice as much for the second, up to `most` times. After
+   * passing this many obstacles without one, or a hit, he starts again.
+   */
+  combo: { most: 5, misses: 3 },
 
   firework: {
     /** How many he has at the start, and can carry. */
@@ -155,6 +184,20 @@ export const TUNING = {
   },
 } as const;
 
+/** How much worse the bosses are in a stage. */
+export interface Rage {
+  /** How many attacks they make on top of their normal ones. */
+  extra: number;
+  /** How much more they throw at once: 0.5 is half as much again. */
+  more: number;
+  /** The share of the rest between two attacks that is left. */
+  rest: number;
+  /** The chance that one of the things they throw is aimed at where he just was. */
+  aims: number;
+  /** In so many attacks at the end of the fight they are furious, and throw even more. */
+  furious: number;
+}
+
 /** One part of the flight. It starts at a score, and lasts until the next one. */
 export interface Stage {
   /** The score it starts at. */
@@ -182,6 +225,7 @@ export interface Stage {
   /** The chance of lightning, on top of its normal turn. */
   bolts: number;
   eagles: 1 | 2;
+  rage: Rage;
   /** How dark it is, and how red the dark is, from 0 to 1. */
   dark: number;
   dread: number;
@@ -190,15 +234,24 @@ export interface Stage {
 const START: Stage = {
   from: 0, name: '', worth: 1, speed: 1, clearance: 1, seconds: 1, faster: 0, fastest: 1, reach: TUNING.course.reach,
   rescues: 1, pairs: 0, triples: 0, slides: 0, bolts: 0, eagles: 1, dark: 0, dread: 0,
+  rage: { extra: 0, more: 0, rest: 1, aims: 0, furious: 0 },
 };
 const DANGER: Stage = {
   ...START, from: 3000, name: 'Danger zone!', worth: 1.5, speed: 1.15, clearance: 0.86, seconds: 0.8, reach: 0.7, rescues: 0.5, pairs: 0.5,
+  rage: { extra: 4, more: 0.2, rest: 0.6, aims: 0.4, furious: 2 },
 };
-const MOVING: Stage = { ...DANGER, from: 7500, name: 'Moving gaps!', speed: 1.18, seconds: 0.79, reach: 0.72, slides: 0.65 };
-const NIGHT: Stage = { ...MOVING, from: 10000, name: 'Night flight!', worth: 2, rescues: 0.4, slides: 0.5, bolts: 0.2, dark: 1 };
+const MOVING: Stage = {
+  ...DANGER, from: 7500, name: 'Moving gaps!', speed: 1.18, seconds: 0.79, reach: 0.72, slides: 0.65,
+  rage: { extra: 6, more: 0.3, rest: 0.45, aims: 0.55, furious: 3 },
+};
+const NIGHT: Stage = {
+  ...MOVING, from: 10000, name: 'Night flight!', worth: 2, rescues: 0.4, slides: 0.5, bolts: 0.2, dark: 1,
+  rage: { extra: 9, more: 0.4, rest: 0.3, aims: 0.7, furious: 4 },
+};
 const NIGHTMARE: Stage = {
   ...NIGHT, from: 15000, name: 'Nightmare!', speed: 1.22, clearance: 0.84, seconds: 0.77, faster: 0.06, fastest: 1.3,
   reach: 0.72, rescues: 0.3, pairs: 0.8, triples: 0.5, slides: 0.7, eagles: 2, dread: 1,
+  rage: { extra: 12, more: 0.55, rest: 0.15, aims: 0.85, furious: 5 },
 };
 /** The stages of a flight, in order. Each takes over what the one before it does. */
 export const STAGES: readonly Stage[] = [START, DANGER, MOVING, NIGHT, NIGHTMARE];

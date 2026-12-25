@@ -10,21 +10,33 @@ export interface Point {
 
 const { bounds } = TUNING;
 
-/** Spreads things around the way through, `space` from it and `apart` from each other. */
-export function spread(count: number, apart: number, x: number, y: number, space: number, random: Random, tries = 80): Point[] {
-  const spots: Point[] = [];
+const inside = ({ x, y }: Point) => Math.abs(x) < bounds.side + 1 && y > 1.2 && y < bounds.high + 1;
+
+/** Spreads things around the way through, `space` from it and `apart` from each other and from those that are there already. */
+export function spread(
+  count: number, apart: number, x: number, y: number, space: number, random: Random, tries = 80, there: Point[] = [],
+): Point[] {
+  const spots = [...there];
   for (let i = 0; i < tries && spots.length < count; i++) {
     const angle = random() * Math.PI * 2;
     const away = space + random() * 5;
     const spot = { x: x + Math.cos(angle) * away, y: y + Math.sin(angle) * away };
-    const inside = Math.abs(spot.x) < bounds.side + 1 && spot.y > 1.2 && spot.y < bounds.high + 1;
-    if (inside && spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > apart)) spots.push(spot);
+    if (inside(spot) && spots.every((other) => Math.hypot(other.x - spot.x, other.y - spot.y) > apart)) spots.push(spot);
   }
   return spots;
 }
 
-/** Lightning, the rays of the aliens or bursts of water: straight up and down, on both sides of the way through. */
-export function columns(look: 'bolt' | 'ray' | 'geyser', x: number, clearance: number, random: Random): Bar[] {
+/** Where he just was, but at least `space` from the way through. Nowhere, if that is out of reach. */
+export function whereHeWas(before: Point, x: number, y: number, space: number): Point[] {
+  const away = Math.hypot(before.x - x, before.y - y);
+  if (away < 0.1) return [];
+  const times = Math.max(space, away) / away;
+  const spot = { x: x + (before.x - x) * times, y: y + (before.y - y) * times };
+  return inside(spot) ? [spot] : [];
+}
+
+/** Lightning, the rays of the aliens or bursts of water or lava: straight up and down, on both sides of the way through. */
+export function columns(look: 'bolt' | 'ray' | 'geyser' | 'lava', x: number, clearance: number, random: Random): Bar[] {
   const r = 0.7;
   const bars: Bar[] = [];
   for (const side of [-1, 1]) {

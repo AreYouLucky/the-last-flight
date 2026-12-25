@@ -44,6 +44,23 @@ async function serve(port: number): Promise<void> {
         );
         return reply(200, rows);
       }
+      if (request.method === 'GET' && url.pathname === '/rest/v1/daily_flights') {
+        const { rows } = await db.query(
+          'select name, points, metres from public.daily_flights where day = $1 order by points desc, flown_at limit $2',
+          [(url.searchParams.get('day') ?? '').replace('eq.', ''), Number(url.searchParams.get('limit') ?? 20)],
+        );
+        return reply(200, rows);
+      }
+      if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/submit_daily_flight') {
+        let body = '';
+        for await (const part of request) body += part;
+        const f = JSON.parse(body);
+        const { rows } = await db.query<{ place: number }>(
+          'select public.submit_daily_flight($1, $2, $3, $4, $5, $6) as place',
+          [f.p_day, f.p_player, f.p_name, f.p_points, f.p_metres, f.p_seconds],
+        );
+        return reply(200, rows[0].place);
+      }
       if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/submit_flight') {
         let body = '';
         for await (const part of request) body += part;

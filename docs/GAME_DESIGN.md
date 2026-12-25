@@ -16,7 +16,7 @@ It is a **3D** game seen **from behind the chicken**. The player steers him with
 
 ## Story
 
-It plays before the first flight. It can be skipped, and watched again from the
+It plays before the first flight. It can be skipped, and watched again under More on the
 title screen.
 
 1. A chicken watches birds cross the sky and wishes he could fly.
@@ -27,10 +27,29 @@ title screen.
 
 Every flight is his "last flight", until he goes back and builds better wings.
 
-**The ending.** The first time he flies 5 km, the flight stops for a short scene: the
-birds he used to look up to come to fly beside him, and then follow him. The flight
-goes on after a countdown, 500 points richer. The scene can be watched again from the
-title screen.
+**The ending.** The first time he flies 5 km, the flight stops for a short film of half a
+minute, which can be skipped:
+
+1. The dragon breathes fire at him, and he cuts it to pieces with his sword.
+2. Zeus hits his shield. "They took his hearts, one by one. He always found another."
+3. He hears wings behind him. Not again, he thinks.
+4. It is the birds he used to look up to. They have come to fly with him.
+5. He flies like himself, and they follow him. Fireworks.
+6. "The dragon would like a rematch."
+
+The flight goes on after a countdown, 500 points richer. The ending can then be watched
+again under More.
+
+## Screens
+
+- **Title.** One big button to fly, and one row of four small ones: Workshop, Shop,
+  Leaderboard and More. More holds what is needed less often: profile, missions, music, steering
+  (on phones), the story and the ending.
+- **After a crash.** A snapshot of how it ended, with the cause of death and a joke, next to
+  his points. There are 27 causes, each with its own picture and three jokes. He wears his
+  own feathers and hat in it. The same joke never comes twice in a row. The causes and jokes are in
+  `src/flight/deaths.ts`, the pictures in `src/world/portrait.ts`.
+- Stopping from the pause screen shows no picture: he turned round and flew home.
 
 ## Controls
 
@@ -87,7 +106,9 @@ A higher score brings new dangers. Each one is announced, and turns up at once:
 | 1,600 | Lightning | Thin beams and rings show where it strikes |
 | 2,200 | Double trouble | Two dangers in one place, more and more often |
 
-A **close call**, passing something with less than 60 cm to spare, is worth 15 points.
+A **close call**, passing something with less than 80 cm to spare, is worth 15 points. Close
+calls in a row count more: twice as much for the second, up to five times. A hit ends the row, and so do
+three obstacles without a close call. The numbers are `closeCall` and `combo` in `src/config.ts`.
 
 There is always a way through that the steering can reach.
 
@@ -123,7 +144,50 @@ and every attack leaves a way through. A firework hangs in the air early in each
 | Poseidon | Five times, in turn: whales of water leap out of the river, or the water bursts. Ripples show where | A giant whale swallows him | 450 |
 | Raft nomads | Throw five nets at once to catch him, five times | Their raft falls apart | 350 |
 
-In later stages these points are multiplied too. It can all be tuned in `bosses` in `src/config.ts`.
+That is how they start. From 3,000 points on, every stage makes them worse:
+
+| Stage | Extra attacks | They throw | Rest between attacks | Aim at where he just was | Furious at the end |
+| --- | --- | --- | --- | --- | --- |
+| Start | none | as in the table above | normal | only the eagle | never |
+| Danger zone | 4 | 20% more | 60% | 40% of attacks | last 2 attacks |
+| Moving gaps | 6 | 30% more | 45% | 55% | last 3 |
+| Night flight | 9 | 40% more | 30% | 70% | last 4 |
+| Nightmare | 12 | 55% more | 15% | 85% | last 5 |
+
+A furious boss is called out, turns the counter red and throws even more. The aliens, Zeus and Poseidon
+then do both of their attacks at once. A fight lasts about 11 seconds at the start and 18 in the nightmare.
+Every attack still leaves a way through, there is a firework every six attacks, and a longer fight pays
+as much more as it is longer. In later stages these points are multiplied too. It can all be tuned in
+`bosses` and in the `rage` of each stage in `src/config.ts`.
+
+**Hitting back.** A firework lit during a fight, or a swing of the sword, hits the boss: it loses two
+attacks. Smashing into the eagle still ends its fight at once.
+
+**Three gates.** After every boss he flies through one of three gates, and time slows down while he picks.
+What is in it lasts for the rest of the flight and adds up: a heart, more for each coin, a magnet that never
+stops, two fireworks, two swords, two shields, more eggs, or a smaller chicken. They are in
+`src/flight/gifts.ts`, and their numbers in `gates` in `src/config.ts`.
+
+### Warp portals
+
+Now and then a portal turns beside his way: the first one after a few hundred metres, then about one for
+every 1,000 to 1,500. Flying through it is a choice, a little off the safe line. It leads to one of four worlds,
+each once before any comes again. Its colour tells which.
+
+| World | Portal | What waits there |
+| --- | --- | --- |
+| Underworld | red | Teeth of rock, eruptions of lava, ghosts, and demons who throw burning skulls |
+| Olympus | gold | Marble columns, angels with swords, archers with arrows of light, lightning |
+| Outer space | purple | Glowing asteroids, aliens in saucers who shoot, meteors from every side |
+| The machine | green | A great turning cogwheel to fly through, pistons, loose red cogwheels, workers who throw wrenches |
+
+After about 15 to 20 seconds a blue portal brings him back to the place he left, for 200 points and with a moment of
+safety. The weather, the bosses and the stages wait meanwhile, but the metres count. There are more coins than
+at home. What is dangerous never looks like the scenery: loose cogwheels are red, dangerous asteroids glow.
+The label under the points says where he is and for how long, so nothing covers the middle of the screen.
+
+The rules are in `src/flight/portals.ts` and `realms.ts`, the numbers in `warp` in `src/config.ts`, and the
+drawing in `src/world/realms.ts` (places), `beings.ts` (who lives there) and `portal.ts`.
 
 ## In the air
 
@@ -167,23 +231,17 @@ has closed, so its tracks come from a copy on the Internet Archive.
 
 | File in `src/sound` | Made from |
 | --- | --- |
-| `tracks/grasslands.mp3` | [GrassLands Theme](https://opengameart.org/content/grasslands-theme) by DST |
-| `tracks/overworld.mp3` | RPG Overworld, from [2 Whimsical RPG Themes](https://opengameart.org/content/2-whimsical-rpg-themes) by KarateStudios |
-| `tracks/rising-moon.mp3` | [Fantasy: Rising Moon](https://opengameart.org/content/fantasy-rising-moon) by RandomMind |
 | `tracks/chest-of-adventure.mp3` | [Chest of Adventure](https://opengameart.org/content/chest-of-adventure) by Eldritch Grim |
-| `tracks/inventing-flight.mp3` | Inventing Flight, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
 | `tracks/nomadic-sunset.mp3` | Nomadic Sunset, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
-| `tracks/connecting-rainbows.mp3` | Connecting Rainbows, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
-| `tracks/goldcrest.mp3` | Goldcrest, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
-| `tracks/magic-in-the-garden.mp3` | Magic in the Garden, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
-| `tracks/energizing.mp3` | Energizing, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
-| `tracks/neptunian-princess.mp3` | Neptunian Princess, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
-| `tracks/parhelion.mp3` | Parhelion, from [FreePD music](https://archive.org/details/abook-music-freepd-cc0) |
 | `tracks/bamboo-blitz.mp3` | [Bamboo Blitz](https://opengameart.org/content/bamboo-blitz) by Tsorthan Grove |
 | `tracks/treasure-hunter.mp3` | [Treasure Hunter](https://opengameart.org/content/treasure-hunter) by TAD |
 | `tracks/chase.mp3` | [Chase!](https://opengameart.org/content/chase) by Wolfgang_ |
 | `tracks/epic-boss.mp3` | Epic Boss Battle, from [Boss Battle Music](https://opengameart.org/content/boss-battle-music) by Juhani Junkala |
 | `tracks/determined-pursuit.mp3` | [Determined Pursuit](https://opengameart.org/content/determined-pursuit-epic-orchestra-loop) by Emma_MA |
+| `tracks/heavy-boss.mp3` | [Heavy Boss Battle 1](https://opengameart.org/content/heavy-boss-battle-1) by MintoDog |
+| `tracks/metal-boss.mp3` | The loop of [Boss Battle #9](https://opengameart.org/content/boss-battle-9-metal) by nene |
+| `tracks/cosmic-priest.mp3` | Version 9 of [Cosmic Priest](https://opengameart.org/content/cosmic-priest) by Centurion_of_war |
+| `tracks/fast-fight.mp3` | [Fast fight / battle music (looped)](https://opengameart.org/content/fast-fight-battle-music-looped) by Ville Nousiainen and XCVG |
 | `coin.wav` | [Coin Drop](https://opengameart.org/content/coin-drop) by Vinrax |
 | `coins.wav` | [Purchasing Sound Effect](https://opengameart.org/content/purchasing-sound-effect) by Spring Spring |
 | `hen.wav` | Six clucks and four squawks cut from the MP3 of [Chicken Alarm Call](https://freesound.org/people/Rudmer_Rotteveel/sounds/316921/) by Rudmer_Rotteveel |
@@ -194,10 +252,13 @@ take-off. On the Music screen the player can pick one track to keep instead. Eac
 loop, and is only downloaded when it is its turn. The list, the loops and the names are in
 `tracks.ts`.
 
-From the danger zone on, war drums join the music, louder in each stage. The game makes them itself
+All of it is action and adventure: nothing slow or dreamy, he is flying for his life. War drums join
+the music from the start, louder in each stage. The game makes them itself
 (`drums.ts`) to fit the beat of the track, which is measured in `tracks.ts`. Tracks without a
-steady beat, or with strong drums of their own, stay without. While a boss attacks, Epic Boss Battle or
-Determined Pursuit plays instead, in turn. Then the music of the flight comes back.
+steady beat, or with strong drums of their own, stay without. While a boss attacks, Epic Boss Battle,
+Determined Pursuit or Fast Fight plays instead, in turn. Each world behind a portal has music of its own
+(`REALM_TRACKS`), which gets ready while the portal is in sight and is never the track that plays already.
+After a boss or a world, the music of the flight comes back.
 
 The music is low and muffled on the menus, opens up in flight, and sinks away after a
 crash. A coin is a recording with the ring of metal added, higher for each coin in a
@@ -250,10 +311,25 @@ the score.
 The course allows for the weather on the way and for the kit he wears, so there is always
 a way through. The tests fly all 81 kits to prove it.
 
+## Daily flight
+
+One course a day, with the same weather and the same equipment for everyone, and a leaderboard of its own.
+A new day begins at midnight in the Philippines. The dangers come by the number of obstacles he has passed,
+not by his points, so everyone meets the same ones. Only what is in the gates depends on what he took before.
+The best daily flight is kept apart from the best normal one. It is in `src/flight/daily.ts`.
+
+## Sharing
+
+The Share button on the crash picture makes one picture of the snapshot, the joke, the points and "Can you
+beat me?", with the address of the game. A phone opens its own share menu. A computer saves the picture and
+copies the words to post with it. It is in `src/share.ts`.
+
 ## Leaderboard
 
 The 20 flights with the most points, with nickname, wings and distance. One row per player, holding their
-best. No account: saving is optional and asks only for a nickname.
+best. No account: the first time, saving asks for a nickname. From then on every flight saves itself, and the
+score screen only says which place it is. If that fails, a button tries again. Under More, or with the name on the
+leaderboard, **Profile** changes the nickname, also on the leaderboard itself.
 
 ## Losing
 

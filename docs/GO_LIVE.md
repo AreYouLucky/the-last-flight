@@ -1,7 +1,7 @@
 # Going live, for free
 
-The game is a set of plain files, hosted by **Vercel**. The leaderboard is one
-table in **Supabase**. Both have a free plan that is enough to start with.
+The game is a set of plain files, hosted by **Vercel**. The leaderboards are two
+tables in **Supabase**. Both have a free plan that is enough to start with.
 
 ## 1. Supabase: the leaderboard
 
@@ -11,9 +11,10 @@ table in **Supabase**. Both have a free plan that is enough to start with.
    1. [`20261224000000_leaderboard.sql`](../supabase/migrations/20261224000000_leaderboard.sql)
    2. [`20261224120000_points.sql`](../supabase/migrations/20261224120000_points.sql)
    3. [`20261225000000_stages.sql`](../supabase/migrations/20261225000000_stages.sql)
+   4. [`20261225120000_daily.sql`](../supabase/migrations/20261225120000_daily.sql)
 
    If the leaderboard is already online, run only the ones that are new, **before** the new
-   game goes online. Otherwise the best scores of the later stages may be refused.
+   game goes online. Otherwise the best scores of the later stages may be refused, and the daily leaderboard stays empty.
 3. From the project's settings, copy two things:
    - the **project URL**, like `https://abcd.supabase.co`
    - the **publishable key**, which starts with `sb_publishable_`
@@ -50,7 +51,7 @@ two values and run `npm run dev`.
 - **Scores can be faked** by someone determined, because the flight happens in the
   player's own browser. The database refuses impossible speeds, unknown equipment,
   bad names and floods of new players, but not a believable lie.
-- **To remove a score**, open the `flights` table in Supabase and delete the row.
+- **To remove a score**, open the `flights` table (or `daily_flights`) in Supabase and delete the row.
 - There is no filter for rude names yet.
 - A player's row belongs to the browser they played in. Another device, or cleared
   browser data, starts a new row.

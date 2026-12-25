@@ -327,8 +327,15 @@ export class Scenery {
     this.fluff.emissiveIntensity = 0.55 * (1 - gloom * 0.85);
   }
 
+  /** In another world only the sky is left of it. */
+  leave(camera: THREE.Camera): void {
+    for (const part of this.group.children) part.visible = part === this.sky;
+    this.sky.position.copy(camera.position);
+  }
+
   /** Moves the land so that `at` metres from the cliff is right where the chicken is. */
   update(at: number, dt: number, camera: THREE.Camera): void {
+    if (!this.river.visible) for (const part of this.group.children) part.visible = true;
     const first = Math.floor(at / CHUNK) - BEHIND;
     for (let i = first; i < first + CHUNKS; i++) {
       const chunk = this.chunks[((i % CHUNKS) + CHUNKS) % CHUNKS];

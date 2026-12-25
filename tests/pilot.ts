@@ -4,17 +4,9 @@ import { STAGES } from '../src/config.ts';
 import { EQUIPMENT, FIRST_KIT, type Kit } from '../src/flight/equipment.ts';
 import { Flight } from '../src/flight/flight.ts';
 import { isPower } from '../src/flight/pickups.ts';
+import { seeded } from '../src/flight/random.ts';
 
-/** A small seeded random generator (mulberry32), so a failure can be repeated. */
-export function seeded(seed: number): () => number {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+export { seeded };
 
 /** Every way to combine the equipment. */
 export const everyKit: Kit[] = EQUIPMENT.wings.flatMap((wings) => EQUIPMENT.engine.flatMap((engine) =>

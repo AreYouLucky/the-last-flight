@@ -130,6 +130,19 @@ const EGGS: Record<Power, () => THREE.BufferGeometry> = {
   ),
 };
 
+const coin = (): THREE.BufferGeometry => {
+  const flat = { turn: [Math.PI / 2, 0, 0] } as const;
+  return join(
+    piece(rod(0.66, 0.66, 0.14, 16), 0xffb41f, flat),
+    piece(rod(0.46, 0.46, 0.2, 16), 0xffd24a, flat),
+    piece(box(0.14, 0.48, 0.25), brass),
+  );
+};
+
+/** Anything in the air that has a shape of its own. */
+export type Shown = Power | 'coin' | 'firework';
+export const pickupShape = (kind: Shown): THREE.BufferGeometry => (kind === 'coin' ? coin() : kind === 'firework' ? rocket() : EGGS[kind]());
+
 /** The rockets under his wings while a firework burns. */
 export function rockets(): THREE.Group {
   const group = new THREE.Group();
@@ -162,7 +175,7 @@ function swirl(): THREE.BufferGeometry {
 /** Draws the coins, fireworks and gushes of wind that are in sight. */
 export class Pickups {
   readonly group = new THREE.Group();
-  private readonly meshes: Record<Pickup['kind'], THREE.InstancedMesh>;
+  private readonly meshes: Record<Exclude<Pickup['kind'], 'portal'>, THREE.InstancedMesh>;
   /** What makes a power stand out from a coin: a ring with rays, and a bubble. */
   private readonly halos: THREE.InstancedMesh;
   private readonly bubbles: THREE.InstancedMesh;
@@ -176,13 +189,8 @@ export class Pickups {
       this.group.add(mesh);
       return mesh;
     };
-    const flat = { turn: [Math.PI / 2, 0, 0] } as const;
     this.meshes = {
-      coin: make(join(
-        piece(rod(0.66, 0.66, 0.14, 16), 0xffb41f, flat),
-        piece(rod(0.46, 0.46, 0.2, 16), 0xffd24a, flat),
-        piece(box(0.14, 0.48, 0.25), brass),
-      ), shiny, 80),
+      coin: make(coin(), shiny, 80),
       firework: make(rocket(), shiny, 16),
       gush: make(swirl(), breeze, 16),
       ...Object.fromEntries(POWERS.map((power) => [power, make(EGGS[power](), candy, 8)])) as Record<Power, THREE.InstancedMesh>,
@@ -215,6 +223,8 @@ export class Pickups {
     for (const mesh of meshes) mesh.count = 0;
 
     for (const { kind, x, y, at: place, to } of pickups) {
+      // Drawn in portal.ts.
+      if (kind === 'portal') continue;
       const mesh = this.meshes[kind];
       if (mesh.count >= mesh.instanceMatrix.count) continue;
       // The wind is gone once he has passed it.

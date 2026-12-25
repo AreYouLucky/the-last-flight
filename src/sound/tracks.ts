@@ -1,19 +1,14 @@
+import type { Realm } from '../flight/portals.ts';
 import bamboo from './tracks/bamboo-blitz.mp3?url';
 import chase from './tracks/chase.mp3?url';
+import cosmic from './tracks/cosmic-priest.mp3?url';
 import epic from './tracks/epic-boss.mp3?url';
+import fast from './tracks/fast-fight.mp3?url';
+import heavy from './tracks/heavy-boss.mp3?url';
+import metal from './tracks/metal-boss.mp3?url';
 import pursuit from './tracks/determined-pursuit.mp3?url';
 import treasure from './tracks/treasure-hunter.mp3?url';
 import chest from './tracks/chest-of-adventure.mp3?url';
-import grasslands from './tracks/grasslands.mp3?url';
-import overworld from './tracks/overworld.mp3?url';
-import moon from './tracks/rising-moon.mp3?url';
-import energizing from './tracks/energizing.mp3?url';
-import flight from './tracks/inventing-flight.mp3?url';
-import garden from './tracks/magic-in-the-garden.mp3?url';
-import goldcrest from './tracks/goldcrest.mp3?url';
-import neptune from './tracks/neptunian-princess.mp3?url';
-import parhelion from './tracks/parhelion.mp3?url';
-import rainbows from './tracks/connecting-rainbows.mp3?url';
 import sunset from './tracks/nomadic-sunset.mp3?url';
 
 export interface Track {
@@ -35,63 +30,17 @@ export interface Track {
 /** Every file starts with this much extra, so the gap that MP3 files begin with is never heard. */
 export const LEAD = 0.5;
 
-/** The music to choose from. */
+/** The music to choose from: nothing slow or dreamy, he is flying for his life. */
 export const TRACKS: Track[] = [
-  {
-    id: 'grasslands', name: 'GrassLands', by: 'DST', about: 'Calm strings, horn and bells',
-    url: grasslands, loop: { from: 0, to: 157.1 }, entrances: [25.3, 70.7], volume: 1.1,
-  },
-  {
-    id: 'overworld', name: 'RPG Overworld', by: 'KarateStudios', about: 'Playful flute and guitar',
-    url: overworld, loop: { from: 0, to: 56 }, entrances: [0, 24], volume: 1.4,
-    beat: { from: 0.05, seconds: 0.5 },
-  },
-  {
-    id: 'moon', name: 'Rising Moon', by: 'RandomMind', about: 'Soft and mysterious, like a night flight',
-    url: moon, loop: { from: 0, to: 201.1428 }, entrances: [18.286, 54.857], volume: 1.25,
-    beat: { from: 0.02, seconds: 0.57143 },
-  },
   {
     id: 'chest', name: 'Chest of Adventure', by: 'Eldritch Grim', about: 'Big and bold, for the brave',
     url: chest, loop: { from: 31.8, to: 79.8 }, entrances: [23.8, 47.8], volume: 0.85,
     beat: { from: 31.8, seconds: 0.5 },
   },
   {
-    id: 'flight', name: 'Inventing Flight', by: 'FreePD', about: 'Builds up big, then drifts away',
-    url: flight, loop: { from: 2, to: 126.135 }, entrances: [13.25, 52.17], volume: 1,
-  },
-  {
-    id: 'sunset', name: 'Nomadic Sunset', by: 'FreePD', about: 'Starts quietly, ends grandly',
-    url: sunset, loop: { from: 118.55, to: 169.98 }, entrances: [49.57, 110.87], volume: 1.25,
+    id: 'sunset', name: 'Nomadic Sunset', by: 'FreePD', about: 'A grand ride through the desert',
+    url: sunset, loop: { from: 118.55, to: 169.98 }, entrances: [118.61, 132.33], volume: 1.25,
     beat: { from: 118.61, seconds: 0.42858 },
-  },
-  {
-    id: 'rainbows', name: 'Connecting Rainbows', by: 'FreePD', about: 'Light and gentle',
-    url: rainbows, loop: { from: 29.55, to: 89.575 }, entrances: [37.3, 54.74], volume: 2.5,
-  },
-  {
-    id: 'goldcrest', name: 'Goldcrest', by: 'FreePD', about: 'Bright and airy, like a little bird',
-    url: goldcrest, loop: { from: 6.15, to: 111.63 }, entrances: [2.9, 32.65], volume: 1.35,
-  },
-  {
-    id: 'garden', name: 'Magic in the Garden', by: 'FreePD', about: 'Light on its feet, with a little magic',
-    url: garden, loop: { from: 33.9, to: 129.9 }, entrances: [39.82, 76.57], volume: 1.2,
-    beat: { from: 34.02, seconds: 0.6 },
-  },
-  {
-    id: 'energizing', name: 'Energizing', by: 'FreePD', about: 'Soft but lively',
-    url: energizing, loop: { from: 48.9, to: 104.895 }, entrances: [20.32, 41.98], volume: 2.8,
-    beat: { from: 49.02, seconds: 0.66661 },
-  },
-  {
-    id: 'neptune', name: 'Neptunian Princess', by: 'FreePD', about: 'Deep and steady',
-    url: neptune, loop: { from: 15.8, to: 111.785 }, entrances: [10.19, 48.59], volume: 1.25,
-    beat: { from: 16.829, seconds: 0.59991 },
-  },
-  {
-    id: 'parhelion', name: 'Parhelion', by: 'FreePD', about: 'Warm, and slowly growing',
-    url: parhelion, loop: { from: 48.25, to: 111.155 }, entrances: [48.35, 86.58], volume: 1.5,
-    beat: { from: 48.874, seconds: 0.48388 },
   },
   {
     id: 'bamboo', name: 'Bamboo Blitz', by: 'Tsorthan Grove', about: 'Fast jungle drums and a bright xylophone',
@@ -105,10 +54,27 @@ export const TRACKS: Track[] = [
     id: 'chase', name: 'Chase!', by: 'Wolfgang', about: 'Fast and electric',
     url: chase, loop: { from: 0, to: 76.8 }, entrances: [0, 25.6], volume: 0.9,
   },
+  {
+    id: 'heavy', name: 'Heavy Boss Battle', by: 'MintoDog', about: 'Metal at full speed',
+    url: heavy, loop: { from: 0, to: 108 }, entrances: [0, 38.4], volume: 0.78,
+  },
+  {
+    id: 'metal', name: 'Boss Battle #9', by: 'nene', about: 'Heavy guitars, like a machine',
+    url: metal, loop: { from: 0, to: 42.4778 }, entrances: [0, 16.991], volume: 0.54,
+  },
+  {
+    id: 'cosmic', name: 'Cosmic Priest', by: 'Centurion of War', about: 'Fast beats from outer space',
+    url: cosmic, loop: { from: 0, to: 74.5631 }, entrances: [0, 37.2815], volume: 1.6,
+  },
+  {
+    id: 'fast', name: 'Fast Fight', by: 'Ville Nousiainen and XCVG', about: 'Short, wild and never stops',
+    url: fast, loop: { from: 0, to: 24.765 }, entrances: [0, 12.3825], volume: 0.56,
+  },
 ];
 
 /** What plays while a boss attacks, in turn. */
 export const BOSS_TRACKS: Track[] = [
+  TRACKS.find(({ id }) => id === 'fast')!,
   {
     id: 'epic', name: 'Epic Boss Battle', by: 'Juhani Junkala', about: '',
     url: epic, loop: { from: 0, to: 123.4286 }, entrances: [0, 43.886], volume: 0.56,
@@ -120,6 +86,15 @@ export const BOSS_TRACKS: Track[] = [
     beat: { from: 0, seconds: 0.75 },
   },
 ];
+
+const called = (id: string) => [...TRACKS, ...BOSS_TRACKS].find((track) => track.id === id)!;
+/** What plays in each world behind a portal. The second one is for flights in which the first one plays already. */
+export const REALM_TRACKS: Record<Realm, [Track, Track]> = {
+  underworld: [called('heavy'), called('epic')],
+  olympus: [called('pursuit'), called('chest')],
+  space: [called('cosmic'), called('chase')],
+  machine: [called('metal'), called('bamboo')],
+};
 
 /** The track the player picked, or null for the mix, which plays another one for each flight. */
 export const trackCalled = (id: string | null): Track | null => TRACKS.find((track) => track.id === id) ?? null;

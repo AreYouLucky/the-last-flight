@@ -5,10 +5,14 @@ import { NORMAL, SENSITIVITIES, STEERINGS, type Steering } from './steering.ts';
 const BEST = 'chicken-3d.best-points';
 /** Before there were points, a flight was worth its metres. */
 const OLD_BEST = 'chicken-3d.best-metres';
+/** The day of the last daily flight, and the most points on it. */
+const DAILY = 'chicken-3d.daily';
 const STORY = 'chicken-3d.story-seen';
 const KIT = 'chicken-3d.kit';
 const NAME = 'chicken-3d.name';
 const PLAYER = 'chicken-3d.player';
+/** The leaderboards this player is on. */
+const ON_BOARDS = 'chicken-3d.on-boards';
 const WARDROBE = 'chicken-3d.wardrobe';
 const MISSIONS = 'chicken-3d.missions';
 const HOME = 'chicken-3d.been-home';
@@ -46,7 +50,17 @@ export function playerId(): string {
   return id;
 }
 export const loadName = () => read(NAME) ?? '';
-export const saveName = (name: string) => write(NAME, name);
+export function saveName(name: string): void {
+  write(ON_BOARDS, JSON.stringify(loadOnBoards()));
+  write(NAME, name);
+}
+/** Whether they have a flight on the leaderboard of all time, and the day of their last one on a daily leaderboard. */
+export function loadOnBoards(): { all: boolean; day: string | null } {
+  const saved = readJson(ON_BOARDS) as { all?: unknown; day?: unknown } | null;
+  // Before this was saved, a name was only kept after a flight was saved.
+  return saved ? { all: saved.all === true, day: typeof saved.day === 'string' ? saved.day : null } : { all: loadName() !== '', day: null };
+}
+export const markOnBoard = (day: string | null) => write(ON_BOARDS, JSON.stringify({ ...loadOnBoards(), ...(day ? { day } : { all: true }) }));
 
 export const loadKit = (): Kit => readKit(readJson(KIT));
 export const saveKit = (kit: Kit) => write(KIT, JSON.stringify(kit));
@@ -56,6 +70,12 @@ export function loadBest(): number {
   return Number.isFinite(saved) && saved > 0 ? Math.floor(saved) : 0;
 }
 export const saveBest = (points: number) => write(BEST, String(points));
+/** The most points in the daily flight of this day. */
+export function loadDaily(day: string): number {
+  const saved = readJson(DAILY) as { day?: unknown; points?: unknown } | null;
+  return saved?.day === day && Number.isInteger(saved.points) ? Math.max(0, saved.points as number) : 0;
+}
+export const saveDaily = (day: string, points: number) => write(DAILY, JSON.stringify({ day, points }));
 export const soundOn = () => read(SOUND) !== 'off';
 export const saveSound = (on: boolean) => write(SOUND, on ? 'on' : 'off');
 /** How loud everything is, and the music and the effects in it: from 0 to 10. */

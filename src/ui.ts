@@ -1,6 +1,9 @@
 import { COFFEE_URL, GAME_TITLE, TUNING } from './config.ts';
 import { BOSS_NAMES } from './flight/bosses.ts';
+import { REALM_NAMES } from './flight/portals.ts';
+import { epitaph } from './flight/deaths.ts';
 import type { Direction, Flight, Happening } from './flight/flight.ts';
+import { GIFT_NAMES, type Gift } from './flight/gifts.ts';
 import { type Mission, type Missions, missionText } from './flight/missions.ts';
 import { CARRIED, TIMED, type Timed, isPower } from './flight/pickups.ts';
 import { type Conditions, type Sky, isWild } from './flight/weather.ts';
@@ -16,6 +19,7 @@ const GAINS: Record<Happening['kind'], string> = {
   swap: 'A clone takes over!', close: 'Close call!', debut: '', weather: '',
   won: '', place: '', home: '', stage: '', pop: '', freeze: '',
   slow: 'Slow motion!', magnet: 'Coin magnet!', golden: 'Double points!', tiny: 'Tiny chicken!', corn: 'Corn cannon!', sword: 'Sword!', shield: 'Shield!', slash: 'Slash!', guard: '', lantern: 'Lantern!',
+  wound: 'Direct hit!', choose: '', gift: '', portal: '', warp: '', back: 'Welcome back!',
 };
 
 /** What makes him stronger. */
@@ -26,7 +30,7 @@ const LASTING: Record<Timed, string> = {
   slow: 'Slow', magnet: 'Magnet', golden: 'Double points', tiny: 'Tiny', corn: 'Corn', lantern: 'Lantern',
 };
 
-export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'steering' | 'shop' | 'missions' | 'ending' | 'flying' | 'paused' | 'ready' | 'crashed' | 'over';
+export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'steering' | 'more' | 'shop' | 'missions' | 'profile' | 'ending' | 'flying' | 'paused' | 'ready' | 'crashed' | 'over';
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -49,7 +53,8 @@ export const ui = {
   canvas: find<HTMLCanvasElement>('#view'),
   replay: find<HTMLButtonElement>('#replay'),
   skip: find<HTMLButtonElement>('#skip'),
-  over: find('#over'),
+  picture: find<HTMLCanvasElement>('#picture'),
+  share: find<HTMLButtonElement>('#share'),
   fire: find<HTMLButtonElement>('#fire'),
   level: find<HTMLButtonElement>('#level'),
   sound: find<HTMLButtonElement>('#sound'),
@@ -156,7 +161,11 @@ export const ui = {
     write('#earned', `+${coins.toLocaleString('en')} ${coins === 1 ? 'coin' : 'coins'}, ${purse.toLocaleString('en')} in all`);
   },
   /** The numbers at the top, and the firework button. */
-  score({ points, metres, fireworks, boost, clones, sides, hearts, carries, shield, boss, frozen, worth, powers }: Flight): void {
+  score({ points, metres, fireworks, boost, clones, sides, hearts, carries, shield, boss, frozen, worth, powers, combo, times, missed, gates, gate, warp, away }: Flight): void {
+    // From the second close call on. It fades with each obstacle he passes without one.
+    write('#combo', combo > 1 ? `Combo ×${times}` : '');
+    write('#warp', warp ? `${REALM_NAMES[warp.realm]}, ${Math.max(1, Math.ceil(away))} s` : '');
+    find('#combo').style.setProperty('--left', String(1 - missed / TUNING.combo.misses));
     for (const power of TIMED) write(`#${power}`, powers[power] > 0 ? `${LASTING[power]}, ${Math.ceil(powers[power])} s` : '');
     this.app.toggleAttribute('data-slow', powers.slow > 0);
     write('#points', points.toLocaleString('en'));
@@ -164,6 +173,7 @@ export const ui = {
     write('#fireworks', String(fireworks));
     write('#clones', clones > 0 ? `${sides.length} ${sides.length === 1 ? 'clone' : 'clones'}, ${Math.ceil(clones)} s` : '');
     write('#boss', boss ? `${boss.kind === 'eagle' && boss.count > 1 ? 'Eagles' : BOSS_NAMES[boss.kind].name}: ${boss.left} to go` : '');
+    this.app.toggleAttribute('data-furious', boss?.furious ?? false);
     this.app.toggleAttribute('data-frozen', frozen > 0);
     const row = find('#hearts');
     if (row.childElementCount !== hearts) {
@@ -171,6 +181,7 @@ export const ui = {
       row.ariaLabel = `${hearts} ${hearts === 1 ? 'heart' : 'hearts'}`;
       restart(row);
     }
+    this.choice(gates?.gates, gate);
     write('#guard', shield > 0 ? `Shield, ${Math.ceil(shield)} s` : '');
     for (const kind of CARRIED) {
       // Only there when he has one, so it isn't in the way.
@@ -180,9 +191,32 @@ export const ui = {
     }
     find<HTMLButtonElement>('#fire').dataset.state = boost > 0 ? 'burning' : fireworks > 0 ? 'ready' : 'empty';
   },
+  /** Fades from white and a colour, on his way to another world or back. */
+  flash(color: number): void {
+    const flash = find('#flash');
+    flash.style.setProperty('--flash', `#${color.toString(16).padStart(6, '0')}`);
+    flash.toggleAttribute('data-on', true);
+    restart(flash);
+  },
+  /** What is in the three gates in front of him, with the one he is heading for lit up. */
+  choice(gifts: Gift[] | undefined, heading: number): void {
+    const row = find('#choice');
+    row.hidden = !gifts;
+    gifts?.forEach((gift, i) => {
+      const chip = row.querySelectorAll('p')[i];
+      if (chip.textContent !== GIFT_NAMES[gift]) chip.textContent = GIFT_NAMES[gift];
+      chip.toggleAttribute('data-chosen', i === heading);
+    });
+  },
   /** Briefly shows what he just got. */
-  gain({ kind, points }: Happening): void {
-    const text = [points > 0 ? `+${points}` : '', GAINS[kind]].join(' ').trim();
+  /** A big label for what he took from a gate. */
+  gift(text: string): void {
+    find('#power').dataset.kind = 'gift';
+    write('#power', text);
+    restart(find('#power'));
+  },
+  gain({ kind, points, times = 1 }: Happening): void {
+    const text = [points > 0 ? `+${points}` : '', times > 1 ? `Close call ×${times}!` : GAINS[kind]].join(' ').trim();
     if (!text) return;
     // A power gets a banner of its own, that the next coin can't replace.
     const place = isStrong(kind) ? '#power' : '#gain';
@@ -190,17 +224,17 @@ export const ui = {
     write(place, text);
     restart(find(place));
   },
-  best(points: number): void {
-    for (const label of document.querySelectorAll<HTMLElement>('.best')) {
-      label.textContent = points > 0 ? `Best ${points.toLocaleString('en')} points` : '';
-    }
-  },
-  result({ points, metres, coins, crashed }: Flight, isBest: boolean): void {
-    find('#result').textContent = points.toLocaleString('en');
-    find('#tally').textContent = `points: ${metres.toLocaleString('en')} m, ${coins} ${coins === 1 ? 'coin' : 'coins'}`;
-    this.over.toggleAttribute('data-best', isBest);
-    find('#verdict').textContent = isBest ? 'Your best flight yet!'
-      : crashed ? 'His last flight. Until he builds better wings.' : 'He turned round and flew home.';
+  /** The end of a flight. `best` is the most points so far, this flight included. */
+  result({ points, metres, crashed, cause, daily }: Flight, best: number, isBest: boolean): void {
+    write('#result', points.toLocaleString('en'));
+    write('#tally', `points · ${metres.toLocaleString('en')} m${isBest || best === 0 ? '' : ` · Best${daily ? ' today' : ''} ${best.toLocaleString('en')}`}`);
+    write('#verdict', isBest ? (daily ? 'Your best flight today!' : 'Your best flight yet!') : crashed ? '' : 'He turned round and flew home.');
+    find('#death').hidden = cause === null;
+    if (!cause) return;
+    const { title, joke } = epitaph(cause);
+    write('#cause', title);
+    write('#joke', joke);
+    this.share.lastChild!.textContent = 'Share';
   },
 };
 

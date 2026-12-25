@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CLIFF_HEIGHT, STANDING_HEIGHT, TAKE_OFF, TUNING } from './config.ts';
-import type { Obstacle } from './flight/course.ts';
+import type { Boss } from './flight/bosses.ts';
+import type { Flyer, Obstacle } from './flight/course.ts';
 import type { EffectName } from './sound/effects.ts';
 import { BANG, DUST, FEATHERS, GLITTER, SPARKS } from './world/particles.ts';
 import { clamp, lerp, smooth } from './world/shapes.ts';
@@ -49,7 +50,7 @@ export function standAtCliff(stage: Stage): void {
   chicken.root.position.set(0, STAND, TAKE_OFF);
 }
 
-/** `beginning` is how he came to have wings. `ending` is how he joins the birds. */
+/** `beginning` is how he came to have wings. `ending` is what he got past, and how he joins the birds. */
 export type Script = 'beginning' | 'ending';
 
 /** A few short scenes. */
@@ -67,7 +68,7 @@ export class Story {
     this.play = play;
     this.shots = script === 'beginning'
       ? [this.wish(), this.fall(), this.plan(), this.build(), this.danger(), this.edge()]
-      : [this.meet(), this.beside(), this.lead()];
+      : [this.gauntlet(), this.heart(), this.meet(), this.beside(), this.lead(), this.rematch()];
     this.next();
   }
 
@@ -236,7 +237,7 @@ export class Story {
         stage.at = 300 + t * 9;
         if (since(DRAGON) || since(POSEIDON)) stage.hideBosses();
         // Poseidon stands in the river.
-        const spot: Obstacle = { at: stage.at + 90, path: { x: 0, y: 8 }, bars: [], flyers: [], pickups: [], goblins: [], strikes: 0, boss: { kind: 'poseidon', left: 1, from: [{ x: 0, y: 5.8 }] } };
+        const spot: Obstacle = { at: stage.at + 90, path: { x: 0, y: 8 }, bars: [], flyers: [], pickups: [], goblins: [], strikes: 0, boss: { kind: 'poseidon', turn: 0, left: 1, pays: 1, furious: false, from: [{ x: 0, y: 5.8 }] } };
         stage.show(boss === 'poseidon' ? [spot] : boss ? [] : shoal, [], boss && { kind: boss, count: 1 }, t - was);
         if (since(0.5) || since(1.4)) this.play('splash');
         if (since(DRAGON + 0.3)) this.play('roar');
@@ -286,32 +287,149 @@ export class Story {
     };
   }
 
+  /** Puts him in the air for the ending, a little further on in each scene. */
+  private aloft(begin: number, t: number): number {
+    const { stage } = this;
+    const { chicken } = stage;
+    const time = begin + t;
+    stage.at = TUNING.home + time * 26;
+    const y = 13 + Math.sin(time * 0.9) * 0.4;
+    chicken.root.position.set(0, y, 0);
+    chicken.body.rotation.set(0.04, 0, Math.sin(time * 0.7) * 0.12);
+    Object.assign(chicken.pose, { fold: 0, strength: 0.4, flap: 6, twist: 0.35, tuck: 1 });
+    return y;
+  }
+
+  private airborne(): void {
+    const { stage } = this;
+    const { chicken } = stage;
+    stage.indoors = false;
+    stage.conditions = undefined;
+    stage.show([], []);
+    stage.hideBosses();
+    stage.showClones(0, 0);
+    stage.power();
+    stage.shield(0, 1);
+    chicken.reset();
+    chicken.equipped = true;
+    chicken.rockets.visible = false;
+    stage.flock.group.visible = false;
+  }
+
+  /** An attack of a boss, `ahead` of him, for show. */
+  private attack(ahead: number, kind: Boss, from: { x: number; y: number }, flyers: Flyer[] = []): Obstacle {
+    return { at: this.stage.at + ahead, path: { x: 0, y: 13 }, bars: [], flyers, pickups: [], goblins: [], strikes: 0, boss: { kind, turn: 0, left: 1, pays: 1, furious: false, from: [from] } };
+  }
+
+  /** The dragon spits, and he cuts its fire in half. */
+  private gauntlet(): Shot {
+    const { stage } = this;
+    const { chicken, particles } = stage;
+    const [SLASH, seconds] = [2.9, 6];
+    const SPEED = 26;
+    let fire: Obstacle | null = null;
+    return {
+      caption: 'Piranhas. Goblins. A dragon with no manners. They all wanted a piece of him.',
+      seconds,
+      start: () => this.airborne(),
+      play: (t, was) => {
+        this.aloft(-seconds, t);
+        const since = (moment: number) => was < moment && t >= moment;
+        // Its fireballs leave the dragon at the start, and are close by when he swings.
+        fire ??= this.attack(SPEED * SLASH + 13, 'dragon', { x: 0, y: 16 }, [-5, -2.5, 0, 2.5, 5].map((x, i) => ({
+          look: 'fireball', r: 0.7, x, y: 13 + (i % 2 ? 1.6 : -1), weaveX: 0, weaveY: 0, often: 0, starts: 60, from: { x: 0, y: 16 },
+        })));
+        if (since(SLASH)) {
+          stage.slash();
+          this.play('slash');
+          fire.pushed = 0;
+          for (const { x, y } of fire.flyers) for (const burst of BANG) particles.burst(new THREE.Vector3(x, y, -13), { ...burst, count: Math.round(burst.count / 3) });
+        } else if (fire.pushed !== undefined) fire.pushed += t - was;
+        // The dragon stays where it is, ahead of him.
+        const lair = this.attack(90, 'dragon', { x: 0, y: 17 });
+        stage.show([fire, lair], [], { kind: 'dragon', count: 1 }, t - was);
+        if (since(0.4)) this.play('roar');
+        if (since(1)) this.play('breath');
+        chicken.head.rotation.x = 0.15;
+        from.set(lerp(4.2, 2.4, t / seconds), 14.6, 7.5);
+        target.set(0, 14.4, -14);
+        stage.look(from, target, Math.sqrt(stage.stepBack));
+      },
+    };
+  }
+
+  /** Zeus hits his shield, again and again. */
+  private heart(): Shot {
+    const { stage } = this;
+    const { chicken } = stage;
+    const seconds = 5.5;
+    const BOLTS = [1, 2.1, 3];
+    return {
+      caption: 'They took his hearts, one by one. He always found another.',
+      seconds,
+      start: () => this.airborne(),
+      play: (t, was) => {
+        this.aloft(0, t);
+        const since = (moment: number) => was < moment && t >= moment;
+        stage.show([this.attack(90, 'zeus', { x: 0, y: 16 })], [], { kind: 'zeus', count: 1 }, t - was);
+        for (const bolt of BOLTS) {
+          if (!since(bolt)) continue;
+          stage.weather.flashNow(0.6);
+          this.play('guard');
+          stage.particles.burst(chicken.root.position, SPARKS);
+        }
+        // Every hit pushes him back a little.
+        const hit = BOLTS.reduce((sum, bolt) => sum + (t > bolt ? Math.exp(-(t - bolt) * 4) : 0), 0);
+        chicken.root.position.z = hit * 1.1;
+        chicken.body.rotation.x = 0.04 + hit * 0.3;
+        stage.shield(t < 4 ? 8 - Math.min(t, 1) : 0, 8);
+        if (since(4)) {
+          stage.empower(0xff4a5a);
+          this.play('rebirth');
+        }
+        from.set(lerp(-3.4, -2, t / seconds), 14.4, 7);
+        target.set(0, 14.2, -14);
+        stage.look(from, target, Math.sqrt(stage.stepBack));
+      },
+    };
+  }
+
+  /** The dragon isn't done with him. */
+  private rematch(): Shot {
+    const { stage } = this;
+    const seconds = 4.5;
+    return {
+      caption: 'The dragon would like a rematch.',
+      seconds,
+      start: () => this.airborne(),
+      play: (t, was) => {
+        this.aloft(24, t);
+        stage.chicken.root.position.z = 60; // Out of the picture.
+        stage.show([this.attack(90, 'dragon', { x: 0, y: 13 })], [], { kind: 'dragon', count: 1 }, t - was);
+        if (was < 0.8 && t >= 0.8) this.play('roar');
+        const near = smooth(t, 0.3, 3.4);
+        from.set(lerp(-7, -2.5, near), lerp(9, 12.5, near), lerp(-24, -33, near));
+        target.set(0, 14, -52);
+        stage.look(from, target, Math.sqrt(stage.stepBack));
+      },
+    };
+  }
+
   /** One scene of the ending. `lag` is how far the birds are behind him, from first to last. */
   private together(caption: string, seconds: number, begin: number, lag: [number, number], film: (t: number, share: number) => void): Shot {
     const { stage } = this;
-    const { chicken, flock } = stage;
+    const { flock } = stage;
     return {
       caption,
       seconds,
       start: () => {
-        stage.indoors = false;
-        stage.conditions = undefined;
-        stage.show([], []);
-        stage.showClones(0, 0);
-        stage.power();
-        chicken.reset();
-        chicken.equipped = true;
-        chicken.rockets.visible = false;
+        this.airborne();
         flock.group.visible = true;
         flock.join(true);
       },
       play: (t) => {
-        stage.at = TUNING.home + (begin + t) * 26;
         const share = smooth(t, 0, seconds);
-        const y = 13 + Math.sin((begin + t) * 0.9) * 0.4;
-        chicken.root.position.set(0, y, 0);
-        chicken.body.rotation.set(0.04, 0, Math.sin((begin + t) * 0.7) * 0.12);
-        Object.assign(chicken.pose, { fold: 0, strength: 0.4, flap: 6, twist: 0.35, tuck: 1 });
+        const y = this.aloft(begin, t);
         flock.group.position.set(0, y + 0.5 + Math.sin(t * 1.1) * 0.25, lerp(lag[0], lag[1], share));
         film(t, share);
       },
@@ -321,7 +439,7 @@ export class Story {
   private meet(): Shot {
     const { stage } = this;
     const { chicken } = stage;
-    return this.together('Five kilometres from home, he heard wings behind him.', 5, 0, [26, 4], (t) => {
+    return this.together('Five kilometres from home, he heard wings behind him. Not again, he thought.', 5, 5.5, [26, 4], (t) => {
       // He looks over his shoulder.
       chicken.head.rotation.set(0, 1.1 * smooth(t, 1, 1.8) * (1 - smooth(t, 3.6, 4.4)), 0);
       from.set(3.2, 14.6, -7.5);
@@ -334,7 +452,7 @@ export class Story {
     const { stage } = this;
     const { chicken, particles } = stage;
     let called = false;
-    return this.together('The birds he had always looked up to were flying at his side.', 5.5, 5, [2, -2.6], (t, share) => {
+    return this.together('But it was the birds he had always looked up to. They had come to fly with him.', 5.5, 10.5, [2, -2.6], (t, share) => {
       chicken.head.rotation.set(0.1, lerp(0.8, -0.8, smooth(t, 1.2, 3.8)), 0);
       if (t > 2.6 && !called) {
         called = true;
@@ -352,7 +470,7 @@ export class Story {
     const { stage } = this;
     const { particles } = stage;
     let bangs = 0;
-    return this.together('He never learned to fly like them. He flew like himself. And they followed.', 7.5, 10.5, [-2.6, 1.4], (t, share) => {
+    return this.together('He never learned to fly like them. He flew like himself. And they followed.', 7, 16, [-2.6, 1.4], (t, share) => {
       if (t > 1.6 + bangs * 0.9 && bangs < 6) {
         const spot = new THREE.Vector3((bangs % 2 ? 1 : -1) * (5 + bangs), 17 + (bangs % 3) * 1.5, -16);
         for (const burst of BANG) particles.burst(spot, burst);

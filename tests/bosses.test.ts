@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { STAGES, TUNING } from '../src/config.ts';
 import { autopilot } from '../src/flight/autopilot.ts';
-import { type Boss, Bosses } from '../src/flight/bosses.ts';
+import { BOSS_NAMES, type Boss, Bosses } from '../src/flight/bosses.ts';
 import { Course, type Obstacle, flyerAt, roomToSpare } from '../src/flight/course.ts';
 import { FIRST_KIT, handlingOf } from '../src/flight/equipment.ts';
 import { Flight } from '../src/flight/flight.ts';
@@ -64,10 +64,68 @@ test('every attack leaves a way through, all the way from the boss', () => {
   }
 });
 
-test('the dragon breathes eight fires at once, five times', () => {
-  const sets = attacksOf('dragon');
-  for (const { flyers } of sets) assert.equal(flyers.filter(({ look }) => look === 'fireball').length, 8);
-  assert.equal(bosses.sets.dragon, 5);
+/** Whole fights in one stage, from the first attack to the last. */
+function fightsIn(stage: number): Obstacle[][] {
+  const fights: Obstacle[][] = [];
+  for (let seed = 1; seed <= 80; seed++) {
+    const course = new Course(handlingOf(FIRST_KIT), seeded(seed));
+    while (course.upcoming < 3000) course.next(900);
+    let score: number = Math.max(bosses.first, STAGES[stage].from);
+    for (let i = 0; i < 160; i++) {
+      const obstacle = course.next(score);
+      // The bosses come often, but the score stays in this stage.
+      score = Math.min(score + 60, (STAGES[stage + 1]?.from ?? Infinity) - 1);
+      if (obstacle.boss?.turn === 0) fights.push([]);
+      if (obstacle.boss) fights.at(-1)?.push(obstacle);
+    }
+  }
+  return fights.filter((fight) => fight.at(-1)?.boss?.left === 0);
+}
+
+test('the dragon breathes eight fires at once, five times, and more at higher points', () => {
+  const firesIn = (stage: number) => {
+    const fights = fightsIn(stage).filter(([first]) => first.boss?.kind === 'dragon');
+    assert.ok(fights.length > 5, `only ${fights.length}`);
+    for (const fight of fights) assert.equal(fight.length, 5 + STAGES[stage].rage.extra);
+    return fights.flat().map(({ flyers }) => flyers.length);
+  };
+  assert.ok(firesIn(0).every((fires) => fires === 8));
+  for (const stage of [1, 2, 3, 4]) assert.ok(firesIn(stage).every((fires) => fires >= 8));
+  const average = (fires: number[]) => fires.reduce((a, b) => a + b) / fires.length;
+  assert.ok(average(firesIn(4)) > average(firesIn(1)) + 1, `${average(firesIn(1))}, ${average(firesIn(4))}`);
+});
+
+test('at higher points the bosses stay longer, attack faster, aim at him, pay more and get furious', () => {
+  const speeds = STAGES.map(({ speed }) => speed);
+  let before = { sets: 0, rest: Infinity, aimed: -1 };
+  STAGES.forEach(({ rage }, stage) => {
+    const fights = fightsIn(stage);
+    assert.ok(fights.length > 20, `only ${fights.length} in stage ${stage}`);
+    let rest = 0;
+    let aimed = 0;
+    let attacks = 0;
+    for (const fight of fights) {
+      const { kind, pays } = fight[0].boss!;
+      assert.equal(fight.length, bosses.sets[kind] + rage.extra);
+      assert.equal(pays, fight.length / bosses.sets[kind]);
+      const angry = fight.filter(({ boss }) => boss?.furious);
+      assert.equal(angry.length, rage.furious);
+      assert.deepEqual(fight.slice(fight.length - rage.furious), angry, 'only the last attacks');
+      assert.deepEqual(fight.slice(1).flatMap(({ debut }) => debut ?? []), rage.furious > 0 ? [BOSS_NAMES[kind].rages] : []);
+      fight.slice(1).forEach(({ at, flyers }, i) => {
+        const { path } = fight[i];
+        // In seconds: he flies faster in every stage.
+        rest += (at - fight[i].at) / speeds[stage];
+        attacks += 1;
+        if (kind !== 'eagle' && flyers.some(({ x, y, r }) => Math.hypot(x - path.x, y - path.y) < r + hitRadius)) aimed += 1;
+      });
+    }
+    const now = { sets: fights.flat().length / fights.length, rest: rest / attacks, aimed: aimed / attacks };
+    assert.ok(now.sets > before.sets, 'longer');
+    if (stage === 0) before = now;
+    assert.ok(stage === 0 || (now.rest < before.rest && now.aimed > before.aimed * 1.1), `stage ${stage}: ${JSON.stringify([before, now])}`);
+    before = { ...before, sets: now.sets };
+  });
 });
 
 test('the others throw snakes, shots, yetimites, lightning and nets, from where they are', () => {
@@ -87,8 +145,8 @@ test('the others throw snakes, shots, yetimites, lightning and nets, from where 
 test('Poseidon makes the water burst, and whales leap out of it', () => {
   let whales = 0;
   let bursts = 0;
-  for (const { flyers, bars } of attacksOf('poseidon')) {
-    assert.ok(flyers.length > 0 !== bars.length > 0);
+  for (const { flyers, bars, boss } of attacksOf('poseidon')) {
+    assert.ok(boss?.furious ? flyers.length > 0 && bars.length > 0 : flyers.length > 0 !== bars.length > 0);
     assert.ok(bars.every(({ look }) => look === 'geyser'));
     for (const flyer of flyers) {
       assert.equal(flyer.look, 'whale');

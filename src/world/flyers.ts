@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { type Obstacle, flyerAt } from '../flight/course.ts';
+import { isBeing } from './beings.ts';
 import type { Hazards } from './hazards.ts';
 import { PUSH_SECONDS } from './obstacles.ts';
 import { whale } from './whale.ts';
@@ -22,7 +23,7 @@ interface Kind {
 const ARCHERS_BEHIND = 13;
 
 /** A piranha seen from the side, nose up, with its mouth open. */
-const piranha = () => join(
+export const piranha = () => join(
   piece(ball(0.62, 1), 0x3e7f8c, { size: [0.78, 1.2, 0.5] }),
   piece(ball(0.52, 1), 0xe4472f, { at: [-0.2, -0.04, 0.02], size: [0.62, 1.15, 0.56] }),
   piece(cone(0.36, 0.72, 5), 0x3e7f8c, { at: [0.27, 0.78, 0], turn: [0, 0, -0.42], size: [1, 1, 0.75] }),
@@ -38,7 +39,7 @@ const piranha = () => join(
 );
 
 /** An arrow pointing along x, with its tip at the origin. */
-const arrow = () => join(
+export const arrow = () => join(
   piece(box(2.3, 0.09, 0.09), PALETTE.woodLight, { at: [-1.25, 0, 0] }),
   piece(cone(0.2, 0.5, 4), 0xdfe6ea, { at: [-0.1, 0, 0], turn: [0, 0, -Math.PI / 2] }),
   ...[0, Math.PI / 2].map((turn) => piece(box(0.6, 0.46, 0.04), 0xe4472f, { at: [-2.2, 0, 0], turn: [turn, 0, 0] })),
@@ -46,7 +47,7 @@ const arrow = () => join(
 );
 
 /** One of the eagle's feathers, as sharp as a dagger. It points along x, with its tip at the origin. */
-const quill = () => join(
+export const quill = () => join(
   ...[0, Math.PI / 2].map((turn) => piece(ball(0.5, 1), 0x8a5c36, { at: [-1.35, 0, 0], turn: [turn, 0, 0], size: [2, 0.62, 0.12] })),
   ...[0, Math.PI / 2].map((turn) => piece(ball(0.4, 1), 0xfff0cf, { at: [-1.75, 0, 0], turn: [turn, 0, 0], size: [1.5, 0.75, 0.16] })),
   piece(cone(0.17, 0.75, 4), 0xff5a2a, { at: [-0.2, 0, 0], turn: [0, 0, -Math.PI / 2] }),
@@ -54,7 +55,7 @@ const quill = () => join(
 );
 
 /** One of Medusa's snakes, stretched out along x with its mouth at the origin. */
-const snake = () => join(
+export const snake = () => join(
   ...Array.from({ length: 11 }, (_, i) => piece(ball(0.34 - i * 0.02, 1), i % 2 ? 0x2f8a4a : 0x8fe06a, {
     at: [-0.75 - i * 0.36, Math.sin(i * 0.95) * 0.34, Math.cos(i * 0.95) * 0.12],
   })),
@@ -67,7 +68,7 @@ const snake = () => join(
 );
 
 /** A yetimite: one of the yeti's young. It enjoys the flight. */
-const yetimite = () => join(
+export const yetimite = () => join(
   piece(ball(0.62, 1), 0xf3f8ff, { size: [1, 1.1, 0.9] }),
   piece(ball(0.4, 1), 0x6f9fc6, { at: [0, 0.12, 0.34], size: [1, 0.9, 0.7] }),
   piece(box(0.34, 0.14, 0.12), 0x2a1a24, { at: [0, -0.1, 0.6] }),
@@ -81,7 +82,7 @@ const yetimite = () => join(
 );
 
 /** A lightning bolt that Zeus throws, facing him, with its point down. */
-const spark = () => join(
+export const spark = () => join(
   ...([[0.42, 1.15, -0.32, 0.12, 0.3], [-0.38, 0.12, 0.38, 0.12, 0.3], [0.3, 0.12, -0.2, -1.15, 0.24]] as const).flatMap(([ax, ay, bx, by, wide]) => {
     const long = Math.hypot(bx - ax, by - ay) + wide * 0.5;
     const place = { at: [(ax + bx) / 2, (ay + by) / 2, 0], turn: [0, 0, Math.atan2(ax - bx, by - ay)] } as const;
@@ -137,6 +138,28 @@ const goblin = () => {
   );
 };
 
+const eyes = (x: number, y: number, z: number, r: number, color: number) =>
+  [-1, 1].map((side) => piece(ball(r, 1), color, { at: [side * x, y, z] }));
+
+export const birdBody = () => join(
+  piece(ball(0.42, 1), CROW, { size: [0.85, 0.8, 1.5] }),
+  piece(ball(0.29, 1), CROW, { at: [0, 0.2, 0.62] }),
+  piece(cone(0.12, 0.42, 5), beak, { at: [0, 0.16, 1.02], turn: [Math.PI / 2, 0, 0] }),
+  piece(cone(0.3, 0.7, 4), CROW, { at: [0, 0, -0.8], turn: [Math.PI / 2, 0, 0], size: [1, 1, 0.3] }),
+  ...eyes(0.15, 0.3, 0.82, 0.075, 0xfff4dc),
+);
+
+export const batBody = () => join(
+  piece(ball(0.34, 1), BAT, { size: [0.9, 1.05, 0.9] }),
+  ...[-1, 1].map((side) => piece(cone(0.12, 0.36, 4), BAT_WING, { at: [side * 0.17, 0.42, 0], turn: [0, 0, side * -0.25] })),
+  ...eyes(0.13, 0.08, 0.27, 0.08, 0xffd84d),
+);
+
+/** Its right wing. */
+export const batWings = () => join(
+  piece(sheet([[0.15, 0, 0.25], [0.7, 0.1, 0.42], [1.25, 0, 0.05], [0.98, 0, -0.12], [0.85, 0, -0.42], [0.6, 0, -0.15], [0.42, 0, -0.4], [0.15, 0, -0.2]]), BAT_WING),
+);
+
 /** Draws everything that moves by itself: animals, burning logs, goblins and their arrows. */
 export class Flyers {
   readonly group = new THREE.Group();
@@ -163,8 +186,6 @@ export class Flyers {
       this.group.add(mesh);
       return mesh;
     };
-    const eyes = (x: number, y: number, z: number, r: number, color: number) =>
-      [-1, 1].map((side) => piece(ball(r, 1), color, { at: [side * x, y, z] }));
 
     this.fish = make(piranha(), MOST);
     this.arrows = make(arrow(), MOST);
@@ -192,27 +213,15 @@ export class Flyers {
     this.kinds = {
       bird: {
         pace: 9,
-        body: make(join(
-          piece(ball(0.42, 1), CROW, { size: [0.85, 0.8, 1.5] }),
-          piece(ball(0.29, 1), CROW, { at: [0, 0.2, 0.62] }),
-          piece(cone(0.12, 0.42, 5), beak, { at: [0, 0.16, 1.02], turn: [Math.PI / 2, 0, 0] }),
-          piece(cone(0.3, 0.7, 4), CROW, { at: [0, 0, -0.8], turn: [Math.PI / 2, 0, 0], size: [1, 1, 0.3] }),
-          ...eyes(0.15, 0.3, 0.82, 0.075, 0xfff4dc),
-        ), MOST),
+        body: make(birdBody(), MOST),
         wings: make(join(
           piece(sheet([[0.2, 0, 0.4], [1, 0.05, 0.45], [1.75, 0, -0.1], [1.25, 0, -0.2], [1.1, 0, -0.45], [0.75, 0, -0.35], [0.2, 0, -0.5]]), 0x66749c),
         ), MOST * 2),
       },
       bat: {
         pace: 19,
-        body: make(join(
-          piece(ball(0.34, 1), BAT, { size: [0.9, 1.05, 0.9] }),
-          ...[-1, 1].map((side) => piece(cone(0.12, 0.36, 4), BAT_WING, { at: [side * 0.17, 0.42, 0], turn: [0, 0, side * -0.25] })),
-          ...eyes(0.13, 0.08, 0.27, 0.08, 0xffd84d),
-        ), MOST),
-        wings: make(join(
-          piece(sheet([[0.15, 0, 0.25], [0.7, 0.1, 0.42], [1.25, 0, 0.05], [0.98, 0, -0.12], [0.85, 0, -0.42], [0.6, 0, -0.15], [0.42, 0, -0.4], [0.15, 0, -0.2]]), BAT_WING),
-        ), MOST * 2),
+        body: make(batBody(), MOST),
+        wings: make(batWings(), MOST * 2),
       },
     };
   }
@@ -229,7 +238,8 @@ export class Flyers {
 
     for (const obstacle of obstacles) {
       const { path, pushed = 0 } = obstacle;
-      if (pushed > PUSH_SECONDS) continue;
+      // Other worlds have their own: see beings.ts.
+      if (pushed > PUSH_SECONDS || obstacle.realm) continue;
       const ahead = obstacle.at - at;
       const flung = 1 + 9 * (pushed / PUSH_SECONDS) ** 1.5;
       obstacle.goblins.forEach(({ x, y }, i) => {
@@ -255,7 +265,7 @@ export class Flyers {
           return;
         }
         // The eagle is drawn in eagle.ts.
-        if (flyer.look === 'eagle') return;
+        if (flyer.look === 'eagle' || isBeing(flyer.look)) return;
         if (flyer.look === 'feather') {
           const starts = flyer.starts ?? 1;
           if (ahead > starts || obstacle.passed) return;

@@ -17,6 +17,8 @@ export class Eagle {
   private readonly offset = new THREE.Vector3();
   private swooping: Obstacle | null = null;
   private turn = Math.PI;
+  /** From 1 to 0 after a hit. */
+  private hurt = 0;
   private gone = 0;
   /** Which eagle it is, if there are two: 0 or 1. */
   private readonly number: number;
@@ -105,11 +107,16 @@ export class Eagle {
     }
     this.swooping = swoop || null;
 
+    this.hurt = Math.max(0, this.hurt - dt * 1.6);
     this.turn = damp(this.turn, facing, 9, dt);
-    this.root.rotation.set(facing === 0 ? 0.12 : 0, this.turn, Math.sin(time * 1.3) * 0.08);
+    this.root.rotation.set(facing === 0 ? 0.12 : 0, this.turn, Math.sin(time * 1.3) * 0.08 + Math.sin(this.hurt * 40) * this.hurt * 0.6);
     this.claws.rotation.x = facing === 0 ? -0.5 : 0.7;
     const lift = Math.sin(time * beat + this.number * 1.7);
     this.wings.forEach((wing, i) => { wing.rotation.z = (i === 0 ? 1 : -1) * (lift * (facing === 0 ? 0.12 : 0.42) + 0.16); });
+  }
+
+  flinch(): void {
+    this.hurt = 1;
   }
 
   hide(): void {

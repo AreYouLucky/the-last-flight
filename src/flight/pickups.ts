@@ -1,4 +1,5 @@
 import { type Stage, TUNING } from '../config.ts';
+import type { Portal } from './portals.ts';
 
 type Random = () => number;
 
@@ -30,14 +31,17 @@ function powerFor(roll: number, dark: boolean): Power {
 
 /** Something good in the air: fly through it to take it. */
 export interface Pickup extends Point {
-  kind: 'coin' | 'firework' | 'gush' | Power;
+  kind: 'coin' | 'firework' | 'gush' | 'portal' | Power;
   at: number;
   /** Where a gush of wind throws him: the next way through. */
   to: Point;
+  /** Where a portal leads, and true once it is announced. */
+  portal?: Portal;
+  seen?: boolean;
 }
 
 /** How close he has to come. Generous, so a near miss still counts. */
-export const reachFor = (kind: Pickup['kind']): number => (kind === 'coin' ? 1.5 : kind === 'gush' ? 2.4 : 1.7);
+export const reachFor = (kind: Pickup['kind']): number => (kind === 'coin' ? 1.5 : kind === 'gush' || kind === 'portal' ? 2.4 : 1.7);
 
 const { bounds, pickups } = TUNING;
 /** Pickups keep this far from the obstacles before and after them. */
@@ -45,38 +49,43 @@ const ROOM = 9;
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
+/** A point on the way from one opening to the next. `t` runs from 0 to 1. */
+function along(from: Point & { at: number }, to: Point & { at: number }, t: number, aside: Point): Point & { at: number } {
+  const eased = t * t * (3 - 2 * t);
+  return {
+    at: from.at + ROOM + (to.at - from.at - ROOM * 2) * t,
+    x: clamp(from.x + (to.x - from.x) * eased + aside.x, -bounds.side + 1, bounds.side - 1),
+    y: clamp(from.y + (to.y - from.y) * eased + aside.y, bounds.low + 0.8, bounds.high - 0.8),
+  };
+}
+
+/** A row of coins from one opening to the next. It can bulge out on the way. */
+export function coinTrail(from: Point & { at: number }, to: Point & { at: number }, bulge: Point = { x: 0, y: 0 }): Pickup[] {
+  const count = pickups.coinsInTrail;
+  return Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1);
+    const out = Math.sin(t * Math.PI);
+    return { kind: 'coin', to: { x: to.x, y: to.y }, ...along(from, to, t, { x: bulge.x * out, y: bulge.y * out }) };
+  });
+}
+
 /**
  * Fills the space between two obstacles, given the way through each of them. The stage
  * decides how often fireworks and powers turn up.
  */
 export function pickupsBetween(from: Point & { at: number }, to: Point & { at: number }, random: Random, { rescues, dark }: Stage): Pickup[] {
-  /** A point on the way from one opening to the next. `t` runs from 0 to 1. */
-  const along = (t: number, aside: Point): Point & { at: number } => {
-    const eased = t * t * (3 - 2 * t);
-    return {
-      at: from.at + ROOM + (to.at - from.at - ROOM * 2) * t,
-      x: clamp(from.x + (to.x - from.x) * eased + aside.x, -bounds.side + 1, bounds.side - 1),
-      y: clamp(from.y + (to.y - from.y) * eased + aside.y, bounds.low + 0.8, bounds.high - 0.8),
-    };
-  };
   const target = { x: to.x, y: to.y };
   const roll = random();
   const aside = (most: number) => ({ x: (random() * 2 - 1) * most, y: (random() * 2 - 1) * most });
 
   if (roll < pickups.coins) {
     // Usually the trail shows the way. Sometimes it bulges out, for those who dare.
-    const bulge = random() < 0.35 ? aside(5) : { x: 0, y: 0 };
-    const count = pickups.coinsInTrail;
-    return Array.from({ length: count }, (_, i) => {
-      const t = i / (count - 1);
-      const out = Math.sin(t * Math.PI);
-      return { kind: 'coin', to: target, ...along(t, { x: bulge.x * out, y: bulge.y * out }) };
-    });
+    return coinTrail(from, to, random() < 0.35 ? aside(5) : undefined);
   }
   if (roll > 1 - pickups.eggs * rescues) {
-    return [{ kind: powerFor(random(), dark > 0), to: target, ...along(0.5, aside(2.5)) }];
+    return [{ kind: powerFor(random(), dark > 0), to: target, ...along(from, to, 0.5, aside(2.5)) }];
   }
-  if (roll < pickups.coins + pickups.fireworks * rescues) return [{ kind: 'firework', to: target, ...along(0.5, aside(3)) }];
-  if (roll >= pickups.coins + pickups.fireworks && roll < pickups.coins + pickups.fireworks + pickups.gushes) return [{ kind: 'gush', to: target, ...along(0.2, aside(2.5)) }];
+  if (roll < pickups.coins + pickups.fireworks * rescues) return [{ kind: 'firework', to: target, ...along(from, to, 0.5, aside(3)) }];
+  if (roll >= pickups.coins + pickups.fireworks && roll < pickups.coins + pickups.fireworks + pickups.gushes) return [{ kind: 'gush', to: target, ...along(from, to, 0.2, aside(2.5)) }];
   return [];
 }

@@ -599,6 +599,8 @@ export class BossView {
   private readonly from = new THREE.Vector3();
   private gone = Infinity;
   private fighting = false;
+  /** From 1 to 0 after a hit. */
+  private hurt = 0;
 
   constructor(kind: Exclude<Boss, 'eagle'>, number = 0) {
     this.number = number;
@@ -620,6 +622,8 @@ export class BossView {
       this.gone = 0;
     }
     this.fighting = fighting;
+    this.hurt = Math.max(0, this.hurt - dt * 1.6);
+    this.root.position.x = Math.sin(this.hurt * 42) * this.hurt * 1.1;
     if (!this.root.visible) return;
 
     if (!fighting) {
@@ -644,6 +648,10 @@ export class BossView {
       charging: until > 0 ? clamp(1 - until / 26, 0, 1) : 0,
       striking: last ? clamp(1 - (AHEAD - (last.at - at)) / 20, 0, 1) : 0,
     });
+  }
+
+  flinch(): void {
+    this.hurt = 1;
   }
 
   hide(): void {

@@ -33,13 +33,13 @@ const flame = () => join(
 );
 
 /** A burst of water, one unit tall, standing on its base. */
-const burst = () => join(
-  piece(rod(0.72, 1.1, 1, 9), 0x4fb9dc, { at: [0, 0.5, 0] }),
-  ...[0, 1, 2, 3, 4].map((i) => piece(rod(0.12, 0.2, 0.9, 4), 0xe2fbff, { at: [Math.cos(i * 1.26) * 0.88, 0.45, Math.sin(i * 1.26) * 0.88], turn: [Math.sin(i * 1.26) * -0.02, 0, Math.cos(i * 1.26) * 0.02] })),
+const burst = (color = 0x4fb9dc, light = 0xe2fbff) => join(
+  piece(rod(0.72, 1.1, 1, 9), color, { at: [0, 0.5, 0] }),
+  ...[0, 1, 2, 3, 4].map((i) => piece(rod(0.12, 0.2, 0.9, 4), light, { at: [Math.cos(i * 1.26) * 0.88, 0.45, Math.sin(i * 1.26) * 0.88], turn: [Math.sin(i * 1.26) * -0.02, 0, Math.cos(i * 1.26) * 0.02] })),
 );
-const foam = () => join(
-  piece(ball(0.8, 1), 0xffffff),
-  ...[0, 1, 2, 3, 4, 5].map((i) => piece(ball(0.42 + (i % 3) * 0.12, 1), i % 2 ? 0xd3f4fb : 0xffffff, { at: [Math.cos(i * 1.05) * 0.95, (i % 2) * 0.3 - 0.1, Math.sin(i * 1.05) * 0.95] })),
+const foam = (color = 0xffffff, other = 0xd3f4fb) => join(
+  piece(ball(0.8, 1), color),
+  ...[0, 1, 2, 3, 4, 5].map((i) => piece(ball(0.42 + (i % 3) * 0.12, 1), i % 2 ? other : color, { at: [Math.cos(i * 1.05) * 0.95, (i % 2) * 0.3 - 0.1, Math.sin(i * 1.05) * 0.95] })),
 );
 
 /** Fire, lightning and water. */
@@ -56,6 +56,8 @@ export class Hazards {
   private readonly ripples: THREE.InstancedMesh;
   private readonly bursts: THREE.InstancedMesh;
   private readonly foams: THREE.InstancedMesh;
+  private readonly lava: THREE.InstancedMesh;
+  private readonly bubbles: THREE.InstancedMesh;
 
   constructor() {
     const make = (shape: THREE.BufferGeometry, material: THREE.Material, count: number) => {
@@ -74,11 +76,13 @@ export class Hazards {
     this.rays = make(new THREE.CylinderGeometry(1, 1.15, 1, 10, 1, true), glowing(0.72, 0x7dff4a), 32);
     this.bursts = make(burst(), glowing(0.88, 0xffffff, true), 32);
     this.foams = make(foam(), glowing(1, 0xffffff, true), 64);
+    this.lava = make(burst(0xff5a1a, 0xffd23c), glowing(1, 0xffffff, true), 32);
+    this.bubbles = make(foam(0xffb52a, 0xff7a1f), glowing(1, 0xffffff, true), 64);
     this.ripples = make(new THREE.RingGeometry(0.8, 1, 18).rotateX(-Math.PI / 2), glowing(0.85, 0xf2ffff), 120);
   }
 
   update(obstacles: readonly Obstacle[], at: number, time: number): void {
-    const meshes = [this.flames, ...this.bolts, this.glows, this.beams, this.rings, this.aims, this.rays, this.ripples, this.bursts, this.foams];
+    const meshes = [this.flames, ...this.bolts, this.glows, this.beams, this.rings, this.aims, this.rays, this.ripples, this.bursts, this.foams, this.lava, this.bubbles];
     for (const mesh of meshes) mesh.count = 0;
 
     for (const obstacle of obstacles) {
@@ -101,6 +105,7 @@ export class Hazards {
       obstacle.bars.forEach((bar, n) => {
         if (bar.look === 'ray') this.ray(bar.ax, bar.r, z, obstacle.struck === true, time, n);
         if (bar.look === 'geyser') this.geyser(bar.ax, bar.r, z, obstacle.struck === true, time, n);
+        if (bar.look === 'lava') this.geyser(bar.ax, bar.r, z, obstacle.struck === true, time, n, this.lava, this.bubbles);
         if (bar.look === 'bolt') this.bolt(bar.ax, bar.r, z, obstacle.struck === true, time, n);
         if (!bar.burning) return;
         for (let i = 0; i < 13; i++) {
@@ -136,7 +141,7 @@ export class Hazards {
   }
 
   /** The water boils first. Then it bursts, higher than he can fly. */
-  private geyser(x: number, r: number, z: number, struck: boolean, time: number, n: number): void {
+  private geyser(x: number, r: number, z: number, struck: boolean, time: number, n: number, bursts = this.bursts, foams = this.foams): void {
     dummy.rotation.set(0, 0, 0);
     for (let i = 0; i < 2; i++) {
       const age = (time * 1.4 + i / 2 + n * 0.37) % 1;
@@ -150,14 +155,14 @@ export class Hazards {
     if (up > 0) {
       dummy.position.set(x, -0.5, z);
       dummy.scale.set(r * 0.95, tall + 0.5, r * 0.95);
-      this.place(this.bursts);
+      this.place(bursts);
       dummy.position.y = tall;
       dummy.scale.setScalar(r * 1.35);
-      this.place(this.foams);
+      this.place(foams);
     }
     dummy.position.set(x, 0.1, z);
     dummy.scale.setScalar(r * (up > 0 ? 1.3 : 0.55 + Math.sin(time * 9 + n) * 0.12));
-    this.place(this.foams);
+    this.place(foams);
   }
 
   /** Before it strikes there is a thin beam and a ring on the water. After, the bolt itself. */

@@ -1,4 +1,5 @@
 import { TUNING } from '../config.ts';
+import type { Realm } from '../flight/portals.ts';
 import type { Conditions } from '../flight/weather.ts';
 import coin from './coin.wav?url';
 import coins from './coins.wav?url';
@@ -6,7 +7,7 @@ import { EFFECTS, type EffectName, clink } from './effects.ts';
 import { loadHen } from './hen.ts';
 import { Playlist } from './playlist.ts';
 import { TRACKS, type Track } from './tracks.ts';
-import { type Mood, Music } from './music.ts';
+import { type Mood, Music, type Scene } from './music.ts';
 import { hiss } from './synth.ts';
 import { LOUDEST, type Volumes } from '../saves.ts';
 
@@ -216,13 +217,14 @@ export class Sound {
 
   /**
    * Call every frame. `speed` is his speed: 0 is standing, 1 is the normal top speed. `drive`, from 0
-   * to 1, is how strongly drums join the music. While `fighting`, the music for the bosses plays.
+   * to 1, is how strongly drums join the music. In a `scene`, other music plays,
+   * and that for the world that is `coming` gets ready.
    */
-  update(mood: Mood, speed: number, weather?: Conditions, drive = 0, fighting = false): void {
+  update(mood: Mood, speed: number, weather?: Conditions, drive = 0, scene: Scene = null, coming: Realm | null = null): void {
     this.mood = mood;
     const live = this.ready;
     if (!live) return;
-    live.music.set(mood, drive, fighting);
+    live.music.set(mood, drive, scene, coming);
     const gusts = Math.abs(weather?.push ?? 0) / 5;
     live.wind.set(speed * 0.13 + gusts * 0.16 * Math.min(1, speed), 220 + speed * 520 + gusts * 260);
     live.rain.set((weather?.rain ?? 0) * 0.11, 3500);

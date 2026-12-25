@@ -61,6 +61,8 @@ section {
 [data-screen='steering'] #steering,
 [data-screen='shop'] #shop,
 [data-screen='missions'] #missions,
+[data-screen='more'] #more,
+[data-screen='profile'] #profile,
 [data-screen='paused'] #paused,
 [data-screen='ending'] #story,
 [data-screen='ready'] #hud,
@@ -253,8 +255,13 @@ button:focus-visible {
   }
 }
 
+/* In the corner across from the sound button. */
 .coffee {
-  display: inline-flex;
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--top) + 2px);
+  right: calc(var(--edge) - 12px);
+  display: none;
   align-items: center;
   gap: 8px;
   min-height: 44px;
@@ -265,6 +272,10 @@ button:focus-visible {
   font-size: 18px;
   text-shadow: 0 1px 0 var(--bark), 0 0 10px rgb(43 28 18 / 0.7);
   text-underline-offset: 4px;
+}
+
+:is([data-screen='title'], [data-screen='more'], [data-screen='over']) .coffee {
+  display: inline-flex;
 }
 
 .coffee:hover {
@@ -301,20 +312,61 @@ button:focus-visible {
   margin-bottom: 2vh;
 }
 
-/* Fly on top, the rest side by side below, so they don't climb up over him. */
 #title .actions,
-#over .actions {
+#summary {
   width: 100%;
-  max-width: 350px;
-  flex-flow: row wrap;
-  justify-content: center;
+  max-width: 372px;
 }
 
 #title .actions .primary,
-#over .actions .primary {
-  flex-basis: 100%;
-  max-width: 240px;
-  margin-inline: calc(50% - 120px);
+#summary .primary {
+  width: 240px;
+}
+
+/* Quieter than the big button above it. */
+#to-daily {
+  width: 240px;
+  min-height: 44px;
+  padding-block: 7px;
+}
+
+#to-daily::before {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin: 0 9px 2px 0;
+  border-radius: 50%;
+  background: var(--brass);
+}
+
+/* The four places to go, as one row of small buttons with a picture on top. */
+.tiles {
+  display: grid;
+  /* The leaderboard has the longest name. */
+  grid-template-columns: 1fr 0.86fr 1.24fr 0.86fr;
+  gap: 7px;
+  width: 100%;
+}
+
+.tiles button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 8px 0 7px;
+  font-size: 15px;
+}
+
+.tiles svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 #hud {
@@ -328,6 +380,7 @@ button:focus-visible {
 
 #metres {
   font-weight: 700;
+  text-shadow: 0 1px 0 var(--bark), 0 0 4px var(--bark), 0 0 12px rgb(43 28 18 / 0.8);
 }
 
 /* A new danger, or a change in the weather. */
@@ -361,6 +414,7 @@ button:focus-visible {
   animation: power 1.5s ease-out both;
 }
 
+#power[data-kind='gift'] { --power: #2f7a4d; }
 #power[data-kind='push'] { --power: #0f7f9c; }
 #power[data-kind='clone'] { --power: #7d4fc4; }
 #power[data-kind='rebirth'] { --power: #c23a14; }
@@ -557,30 +611,128 @@ button:focus-visible {
 }
 
 #over {
-  justify-content: center;
+  justify-content: safe center;
+  overflow-y: auto;
+  touch-action: pan-y;
   gap: 8px;
   background: rgb(43 28 18 / 0.5);
   animation: appear 0.25s ease-out;
 }
 
+#summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 #result {
-  font-size: clamp(72px, 20vmin, 132px);
+  font-size: clamp(58px, 15vmin, 112px);
   line-height: 1;
 }
 
+#tally,
+#earned {
+  line-height: 1.25;
+}
+
 #verdict {
-  max-width: 24ch;
-  font-size: 23px;
+  font-size: 22px;
   font-weight: 700;
+  color: #ffd766;
 }
 
-/* The big number already is the best. */
-#over[data-best] .best {
-  display: none;
+#summary .primary {
+  margin: 14px 0 10px;
 }
 
-#over .primary {
-  margin-top: 18px;
+/* A snapshot of how it ended, dropped on the table. */
+#death {
+  position: relative;
+  flex: none;
+  /* What the points and buttons leave free. */
+  width: clamp(170px, (100vh - 571px) / 0.75, 330px);
+  padding: 10px 10px 12px;
+  border-radius: 4px;
+  background: #fffaf0;
+  color: var(--bark);
+  box-shadow: 0 10px 30px rgb(20 10 4 / 0.55);
+  rotate: -2.2deg;
+  animation: drop 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+#picture {
+  display: block;
+  width: 100%;
+  border-radius: 2px;
+}
+
+#cause,
+#joke {
+  display: block;
+}
+
+#cause {
+  margin-top: 7px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #a3331f;
+}
+
+#joke {
+  min-height: 2.2em;
+  display: grid;
+  place-items: center;
+  font: 400 20px/1.1 'Caprasimo', serif;
+  text-wrap: balance;
+}
+
+/* Short screens: he gets the room of the corner buttons. */
+@media (max-height: 780px) and (orientation: portrait), (max-height: 520px) {
+  [data-screen='over'] :is(#sound, #full, .coffee) {
+    display: none !important;
+  }
+
+  #death {
+    width: clamp(170px, (100vh - 505px) / 0.75, 330px);
+  }
+}
+
+/* On the corner of the picture. */
+#share {
+  position: absolute;
+  top: -12px;
+  right: -14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 15px 6px 11px;
+  border: 3px solid #fffaf0;
+  border-radius: 999px;
+  background: #2f7a4d;
+  font-size: 17px;
+}
+
+#share:hover {
+  background: #38905b;
+}
+
+#share svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-40px) rotate(9deg) scale(1.25);
+  }
 }
 
 /* Direction buttons: one round pad, so a thumb can slide between directions. */
@@ -819,7 +971,8 @@ button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   #caption,
-  #over {
+  #over,
+  #death {
     animation: none;
   }
 
@@ -889,11 +1042,91 @@ button:focus-visible {
 }
 
 #status #slow { background: #3f52c4; }
+#status #warp { background: #6a3fb8; }
+#app[data-furious] #status #boss { background: #b3261e; }
+/* Drains as he plays it safe, until the row of close calls is over. */
+#status #combo {
+  background: linear-gradient(90deg, #a8480a calc(var(--left) * 100%), rgb(43 28 18 / 0.6) 0);
+}
 #status #magnet { background: #c0224c; }
 #status #golden { background: #946000; }
 #status #tiny { background: #2c7d22; }
 #status #corn { background: #5f7a10; }
 #status #lantern { background: #7a5230; }
+
+/* Hides the moment one world turns into another. */
+#flash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, #fff 0%, var(--flash, #fff) 75%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+#flash[data-on] {
+  animation: flash 0.9s ease-out;
+}
+
+@keyframes flash {
+  from {
+    opacity: 1;
+  }
+}
+
+/* The three gates after a boss: what is in each, from left to right. */
+#choice {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: min(100%, 440px);
+  margin-top: 12px;
+}
+
+#choice strong {
+  grid-column: 1 / -1;
+  font: 400 26px/1.1 'Caprasimo', serif;
+  text-shadow: 0 2px 0 var(--bark), 0 0 14px rgb(43 28 18 / 0.55);
+}
+
+#choice p {
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  padding: 5px 6px;
+  border: 3px solid transparent;
+  border-radius: 14px;
+  background: rgb(43 28 18 / 0.72);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.05;
+}
+
+/* Nothing else to read while he chooses. */
+#hud:has(#choice:not([hidden])) :is(#status, #alert, #finished, #hint, #goals, #gain) {
+  display: none;
+}
+
+@media (max-height: 520px) {
+  /* Between the buttons, above him. */
+  #choice {
+    width: min(48%, 380px);
+    margin-top: 6px;
+  }
+
+  #choice strong {
+    display: none;
+  }
+
+  #choice p {
+    min-height: 38px;
+    font-size: 16px;
+  }
+}
+
+#choice p[data-chosen] {
+  border-color: var(--cream);
+  background: #2f7a4d;
+}
 
 /* Turned to stone: the colour leaves the picture for a moment. */
 #view {
@@ -1026,7 +1259,7 @@ button:focus-visible {
   background: rgb(255 244 220 / 0.14);
 }
 
-.panel .to-title {
+.panel :is(.to-title, .to-more) {
   background: rgb(255 244 220 / 0.14);
 }
 
@@ -1164,6 +1397,8 @@ button:focus-visible {
 #music,
 #steering,
 #missions,
+#more,
+#profile,
 #paused {
   justify-content: center;
 }
@@ -1176,6 +1411,8 @@ button:focus-visible {
 #music .panel,
 #steering .panel,
 #missions .panel,
+#more .panel,
+#profile .panel,
 #paused .panel {
   max-height: 100%;
 }
@@ -1189,9 +1426,20 @@ button:focus-visible {
 
 #steering .panel,
 #missions .panel,
+#more .panel,
+#profile .panel,
 #paused .panel {
   overflow-y: auto;
   touch-action: pan-y;
+}
+
+#more .panel {
+  gap: 9px;
+  max-width: 340px;
+}
+
+#more button {
+  background: rgb(255 244 220 / 0.14);
 }
 
 /* The pause menu: one button below the other. */
@@ -1226,6 +1474,8 @@ button:focus-visible {
 #music h2,
 #steering h2,
 #missions h2,
+#more h2,
+#profile h2,
 #paused h2 {
   text-align: center;
 }
@@ -1297,6 +1547,16 @@ h2 {
   font: 400 34px/1 'Caprasimo', serif;
 }
 
+#boards {
+  display: flex;
+  gap: 4px;
+}
+
+#daily-note {
+  font-size: 17px;
+  line-height: 1.25;
+}
+
 #board-note:empty,
 #flights:empty {
   display: none;
@@ -1347,28 +1607,28 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
-/* Saving a flight. */
-#save {
+/* Saving a flight, and changing the name. */
+.name-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   width: min(100%, 330px);
-  margin-top: 14px;
+}
+
+#save {
+  margin-top: 8px;
 }
 
 #save[hidden] {
   display: none;
 }
 
-#save div {
+.name-form div {
   display: flex;
   gap: 8px;
 }
 
-#save label {
-  font-weight: 700;
-}
-
-#save input {
+.name-form input {
   flex: 1;
   min-width: 0;
   height: 48px;
@@ -1382,13 +1642,63 @@ h2 {
   -webkit-user-select: text;
 }
 
-#save input:focus-visible {
+.name-form input:focus-visible {
   outline: 3px solid var(--brass);
   outline-offset: 2px;
 }
 
-#save-note {
-  min-height: 1.35em;
+.name-form input::placeholder {
+  color: rgb(43 28 18 / 0.62);
+}
+
+.name-form p:empty {
+  display: none;
+}
+
+/* Nothing to fill in: the flight saves itself. */
+.name-form [hidden] {
+  display: none;
+}
+
+.name-form > div:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+#save:not(:has(input:not([hidden]))) button {
+  flex: 1;
+}
+
+#profile .panel {
+  gap: 14px;
+  max-width: 380px;
+}
+
+#profile .name-form {
+  width: 100%;
+}
+
+#record {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+#record dd {
+  justify-self: end;
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#playing-as {
+  align-self: center;
+}
+
+#playing-as,
+#rename button,
+#profile-back {
+  background: rgb(255 244 220 / 0.14);
 }
 
 button:disabled {
@@ -1411,9 +1721,14 @@ button:disabled {
     touch-action: pan-y;
   }
 
-  #title .actions,
-  #over .actions {
-    max-width: none;
+  /* The picture on the left, the points on the right. */
+  #over {
+    flex-direction: row !important;
+    gap: clamp(24px, 5vw, 80px);
+  }
+
+  #death {
+    width: min(42%, 440px, 88vh);
   }
 }
 
@@ -1582,13 +1897,24 @@ button:disabled {
     height: 5px;
   }
 
-  /* All in one row. */
   #title .actions {
     gap: 8px;
   }
 
-  #title .actions button:not(.primary) {
-    padding-inline: 14px;
+  .tiles button {
+    min-height: 56px;
+    padding: 5px 0;
+  }
+
+  #more .panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    max-width: 480px;
+  }
+
+  #more h2,
+  #more .to-title {
+    grid-column: 1 / -1;
   }
 
   #scores {
@@ -1610,28 +1936,37 @@ button:disabled {
     margin-top: 0;
   }
 
-  /* In the corner, where there is room. */
-  #title .coffee {
-    position: absolute;
-    top: 14px;
-    right: var(--edge);
-  }
-
   #verdict {
-    max-width: none;
-    font-size: 20px;
-  }
-
-  #over {
-    gap: 3px;
+    font-size: 19px;
+    line-height: 1.1;
   }
 
   #result {
-    font-size: 56px;
+    font-size: 46px;
   }
 
-  #save,
-  #over .primary {
+  #tally,
+  #earned {
+    font-size: 17px;
+    line-height: 1.15;
+  }
+
+  #save {
     margin-top: 4px;
+  }
+
+  #summary .primary {
+    min-height: 50px;
+    margin: 6px 0;
+  }
+
+  /* As tall as the screen allows. */
+  #death {
+    width: min(42%, 78vh);
+    padding: 8px 8px 9px;
+  }
+
+  #joke {
+    font-size: 18px;
   }
 }

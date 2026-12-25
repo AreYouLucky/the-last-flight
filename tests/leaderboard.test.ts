@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { STAGES, TUNING } from '../src/config.ts';
 import { cleanName } from '../src/board.ts';
+import { today } from '../src/flight/daily.ts';
 import { EQUIPMENT, SLOTS } from '../src/flight/equipment.ts';
 import { openDatabase } from '../supabase/local.ts';
 
@@ -25,7 +26,7 @@ before(async () => {
   db = await openDatabase();
 });
 beforeEach(async () => {
-  await db.exec('reset role; truncate public.flights; set role anon;');
+  await db.exec('reset role; truncate public.flights, public.daily_flights; set role anon;');
 });
 
 test('a player keeps one row with their best flight', async () => {
@@ -35,6 +36,14 @@ test('a player keeps one row with their best flight', async () => {
   assert.deepEqual(await board(), [{ name: 'Ben', points: 900, wings: 'swallow' }, { name: 'Ana', points: 500, wings: 'canvas' }]);
   assert.equal(await submit(ANA, '  Ana   Reyes ', 1200, 50, 'albatross'), 1);
   assert.deepEqual((await board())[0], { name: 'Ana Reyes', points: 1200, wings: 'albatross' });
+});
+
+test('a new name in the profile changes the name and nothing else', async () => {
+  await submit(ANA, 'Ana', 500);
+  await submit(BEN, 'Ben', 900);
+  // What `renamePlayer` sends.
+  assert.equal(await submit(ANA, 'Annie', 1, 1, 'swallow', 1), 2);
+  assert.deepEqual(await board(), [{ name: 'Ben', points: 900, wings: 'canvas' }, { name: 'Annie', points: 500, wings: 'canvas' }]);
 });
 
 test('points decide the order, not metres', async () => {
@@ -53,6 +62,8 @@ test('flights saved before there were points keep their place', async () => {
   const saved = [{ name: 'Ana', points: 700, metres: 700 }];
   assert.deepEqual((await old.query('select name, points, metres from public.flights')).rows, saved);
   await old.exec(await read('20261225000000_stages.sql'));
+  assert.deepEqual((await old.query('select name, points, metres from public.flights')).rows, saved);
+  await old.exec(await read('20261225120000_daily.sql'));
   assert.deepEqual((await old.query('select name, points, metres from public.flights')).rows, saved);
 });
 
@@ -75,7 +86,7 @@ test('impossible flights and bad names are refused', async () => {
   await assert.rejects(submit(ANA, 'Ana', 5000, 20), /impossible_flight/);
   await assert.rejects(submit(ANA, 'Ana', 0, 20), /impossible_flight/);
   // More points than there are coins for, or fewer than the distance.
-  await assert.rejects(submit(ANA, 'Ana', 9000, 60, 'canvas', 1000), /impossible_flight/);
+  await assert.rejects(submit(ANA, 'Ana', 25_000, 60, 'canvas', 1000), /impossible_flight/);
   assert.equal(await submit(BEN, 'Ben', 30_000, 130, 'canvas', 7000), 1, 'a great flight through every stage');
   await db.exec('reset role; truncate public.flights; set role anon;');
   await assert.rejects(submit(ANA, 'Ana', 500, 60, 'canvas', 1000), /impossible_flight/);
@@ -110,4 +121,46 @@ test('the database knows every item, and no equipment beats its speed limit', as
   }
   const fastest = SLOTS.reduce<number>((speed, slot) => speed * Math.max(...EQUIPMENT[slot].map((item) => item.effects.speed ?? 1)), TUNING.difficulty.speed.end * TUNING.firework.speed * Math.max(...STAGES.map((stage) => stage.speed * stage.fastest)));
   assert.ok(fastest <= 130, `the fastest kit flies ${fastest} m/s`);
+});
+
+/** Sends a daily flight. The database knows by itself what day it is in the Philippines. */
+async function submitDaily(player: string, name: string, points: number, day = today(), metres = points): Promise<number> {
+  const { rows } = await db.query<{ place: number }>(
+    'select public.submit_daily_flight($1, $2, $3, $4, $5, $6) as place', [day, player, name, points, metres, metres / 25],
+  );
+  return rows[0].place;
+}
+const dayAt = (days: number) => today(Date.now() + days * 24 * 3600_000);
+
+test('every day has its own leaderboard, with one row for each player', async () => {
+  assert.equal(await submitDaily(ANA, 'Ana', 500), 1);
+  assert.equal(await submitDaily(BEN, 'Ben', 900), 1);
+  assert.equal(await submitDaily(ANA, 'Ana', 300), 2);
+  assert.equal(await submitDaily(ANA, 'Ana Reyes', 1200), 1);
+  // A flight that began before midnight counts for the day before.
+  assert.equal(await submitDaily(BEN, 'Ben', 700, dayAt(-1)), 1);
+  const best = async (day: string) => (await db.query('select name, points from public.daily_flights where day = $1 order by points desc', [day])).rows;
+  assert.deepEqual(await best(today()), [{ name: 'Ana Reyes', points: 1200 }, { name: 'Ben', points: 900 }]);
+  assert.deepEqual(await best(dayAt(-1)), [{ name: 'Ben', points: 700 }]);
+  assert.equal((await board()).length, 0, 'the normal leaderboard stays as it was');
+});
+
+test('the daily leaderboard is as safe as the normal one', async () => {
+  for (const day of [dayAt(-2), dayAt(1), null]) await assert.rejects(submitDaily(ANA, 'Ana', 500, day as string), /day_over/);
+  await assert.rejects(submitDaily(ANA, 'Ana', 25_000, today(), 1000), /impossible_flight/);
+  await assert.rejects(submitDaily(ANA, '<b>', 500), /bad_name/);
+  await submitDaily(ANA, 'Ana', 500);
+  for (const query of [
+    `insert into public.daily_flights (day, player, name, points, metres, seconds) values (now(), '${BEN}', 'Ben', 9999, 9999, 1)`,
+    'update public.daily_flights set points = 1',
+    'delete from public.daily_flights',
+    'select player from public.daily_flights',
+  ]) await assert.rejects(db.query(query), /permission denied/, query);
+});
+
+test('daily: a flood of new players is slowed down', async () => {
+  const id = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+  for (let i = 0; i < 40; i++) await submitDaily(id(i), `Bot ${i}`, 100 + i);
+  await assert.rejects(submitDaily(id(99), 'Bot 99', 100), /too_busy/);
+  assert.equal(await submitDaily(id(0), 'Bot 0', 5000), 1);
 });

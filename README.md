@@ -19,7 +19,7 @@ Then open http://localhost:5180. To play on a phone on the same Wi-Fi, use
 ## Controls
 
 On a phone, slide a finger anywhere on the screen to lead him: he moves as far as your finger
-does, and stays there when you let go. **Steering**, on the title screen and in the pause menu's settings, switches
+does, and stays there when you let go. **Steering**, under More on the title screen and in the pause menu's settings, switches
 to a joystick, to tilting the phone or to round direction buttons, and sets how sensitive
 swiping and tilting are. While tilting, **Level** makes the way you hold the phone now level
 flight. Tilting needs an https address, so it works online but not
@@ -69,13 +69,13 @@ run `npm run dev`.
 
 | Folder | What is in it |
 | --- | --- |
-| `src/flight` | The rules: movement, equipment, weather, places, obstacles, flyers, pickups, missions, shop and hits. No drawing |
-| `src/world` | Everything drawn in 3D: chicken, equipment, places, weather, flyers, the bosses, pickups, workshop |
+| `src/flight` | The rules: movement, equipment, weather, places, obstacles, flyers, pickups, missions, shop, hits, and the jokes about them. No drawing |
+| `src/world` | Everything drawn in 3D: chicken, equipment, places, weather, flyers, the bosses, the worlds behind the portals, pickups, workshop |
 | `src/story.ts` | The opening story and the ending, scene by scene |
 | `src/ui.ts` | Screens, words and controls |
 | `src/steering.ts` | How swipes and tilting turn into steering |
 | `src/workshop-screen.ts` | Picking equipment and colours |
 | `src/shop-screen.ts` | Buying looks with coins |
-| `src/board.ts`, `src/board-screen.ts` | The leaderboard |
+| `src/board.ts`, `src/board-screen.ts`, `src/profile-screen.ts` | The leaderboard, and the name on it |
 | `supabase` | The leaderboard's database, and the practice copy |
 | `archive/2d-falling` | The first, flat version of the game. Online it is at `/2d` |

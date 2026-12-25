@@ -1,6 +1,7 @@
 import { DRUM_BEATS, drumLoop } from './drums.ts';
 import { Playlist } from './playlist.ts';
-import { BOSS_TRACKS, LEAD, type Track } from './tracks.ts';
+import type { Realm } from '../flight/portals.ts';
+import { BOSS_TRACKS, LEAD, REALM_TRACKS, type Track } from './tracks.ts';
 
 const FADE = 0.12;
 
@@ -16,6 +17,9 @@ const MOODS: Record<Mood, { volume: number; open: number }> = {
 };
 /** How loud the drums are at their loudest: with the music of a flight, and in a fight. */
 const DRUMS = { flight: 0.5, fight: 0.6 };
+
+/** Where he is, if other music than that of the flight should play. */
+export type Scene = 'fight' | Realm | null;
 
 /** A track, ready to play, with drums that fit its beat if it has a clear one. */
 interface Tune {
@@ -35,8 +39,8 @@ export class Music {
   private readonly context: BaseAudioContext;
   private readonly filter: BiquadFilterNode;
   private readonly volume: GainNode;
-  /** The music of the flight, which makes room during a fight, and its drums. */
-  private readonly calm: GainNode;
+  /** The music of the flight, which makes room in a fight and in other worlds, and its drums. */
+  private readonly main: GainNode;
   private readonly drums: GainNode;
   private track: Track | null = null;
   /** The tune that is loaded. */
@@ -48,8 +52,12 @@ export class Music {
   private bossTune: Tune | null = null;
   private readonly bossTracks = new Playlist(BOSS_TRACKS);
   private asked = false;
-  private fight: Playing | null = null;
-  private fights = 0;
+  /** The music for the world behind the portal that is in sight, or that he is in. */
+  private realmTune: { realm: Realm; tune: Tune | null } | null = null;
+  /** What plays in place of the music of the flight. */
+  private scene: Scene = null;
+  private other: Playing | null = null;
+  private others = 0;
 
   constructor(context: BaseAudioContext, out: AudioNode) {
     this.context = context;
@@ -59,11 +67,11 @@ export class Music {
     this.volume = context.createGain();
     this.volume.gain.value = MOODS.quiet.volume;
     this.filter.connect(this.volume).connect(out);
-    this.calm = context.createGain();
-    this.calm.connect(this.filter);
+    this.main = context.createGain();
+    this.main.connect(this.filter);
     this.drums = context.createGain();
     this.drums.gain.value = 0;
-    this.drums.connect(this.calm);
+    this.drums.connect(this.main);
   }
 
   /** Fetches a track and changes over to it. What played before goes on until then. */
@@ -96,9 +104,9 @@ export class Music {
 
   /**
    * Call every frame. `drive`, from 0 to 1, is how strongly the drums join in.
-   * While `fighting`, the music for the bosses plays.
+   * In a `scene`, other music plays. `coming` is the world behind the portal in sight: its music gets ready.
    */
-  set(mood: Mood, drive = 0, fighting = false): void {
+  set(mood: Mood, drive = 0, scene: Scene = null, coming: Realm | null = null): void {
     const now = this.context.currentTime;
     if (drive !== this.drive) {
       this.drive = drive;
@@ -112,28 +120,47 @@ export class Music {
       this.volume.gain.setTargetAtTime(volume, now, 0.15);
       this.filter.frequency.setTargetAtTime(open, now, mood === 'sad' ? 0.3 : 0.12);
     }
-    if (fighting && !this.fight && this.bossTune) this.startFight(this.bossTune);
-    if (!fighting && this.fight) {
-      this.stop(this.fight, 0.35);
-      this.fight = null;
-      this.calm.gain.setTargetAtTime(1, now, 0.4);
-      this.prepareFight();
+    const next = scene !== null && scene !== 'fight' ? scene : coming;
+    if (next && !this.other && (this.realmTune?.realm !== next || this.realmTune.tune?.track === this.track)) this.prepareRealm(next);
+    if (scene !== this.scene) {
+      if (this.other) {
+        this.stop(this.other, scene ? 0.1 : 0.35);
+        this.other = null;
+        this.main.gain.setTargetAtTime(1, now, 0.4);
+        if (this.scene === 'fight') this.prepareFight();
+      }
+      this.scene = scene;
     }
+    // If it is still on its way, the music of the flight plays until it is here.
+    const tune = scene === 'fight' ? this.bossTune : scene && this.realmTune?.realm === scene ? this.realmTune.tune : null;
+    if (tune && !this.other) this.startOther(tune);
+  }
+
+  /** Loads the music for another world, but never what plays already. */
+  private prepareRealm(realm: Realm): void {
+    const wanted = { realm, tune: null as Tune | null };
+    this.realmTune = wanted;
+    const [first, second] = REALM_TRACKS[realm];
+    // If it fails, the music of the flight plays on.
+    this.load(first === this.track ? second : first, 'fight').then((tune) => { wanted.tune = tune; }).catch((error) => console.warn(error));
   }
 
   /** Loads the music for the next boss: when he first takes off, and after each fight. */
   private prepareFight(): void {
     if (this.asked) return;
     this.asked = true;
-    this.load(this.bossTracks.next(), 'fight').then((tune) => { this.bossTune = tune; })
+    let track = this.bossTracks.next();
+    // A fight should sound different from the flight.
+    if (track === this.track) track = this.bossTracks.next();
+    this.load(track, 'fight').then((tune) => { this.bossTune = tune; })
       // The next flight or fight tries again. Until then the other music plays on.
       .catch((error) => console.warn(error)).finally(() => { this.asked = false; });
   }
 
-  private startFight(tune: Tune): void {
+  private startOther(tune: Tune): void {
     const { entrances } = tune.track;
-    this.fight = this.start(tune, entrances[(this.fights++ >> 1) % entrances.length], this.filter);
-    this.calm.gain.setTargetAtTime(0, this.context.currentTime, 0.1);
+    this.other = this.start(tune, entrances[(this.others++ >> 1) % entrances.length], this.filter);
+    this.main.gain.setTargetAtTime(0, this.context.currentTime, 0.1);
   }
 
   private entrance(): number {
@@ -145,7 +172,7 @@ export class Music {
   private playFrom(seconds: number): void {
     if (!this.tune) return;
     if (this.playing) this.stop(this.playing, FADE / 3);
-    this.playing = this.start(this.tune, seconds, this.calm, this.drums);
+    this.playing = this.start(this.tune, seconds, this.main, this.drums);
   }
 
   /** Plays a tune from one place on. Its drums start in the same moment, so they stay together. */

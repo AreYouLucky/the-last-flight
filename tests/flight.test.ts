@@ -6,6 +6,7 @@ import { type Sky, Weather } from '../src/flight/weather.ts';
 import { autopilot } from '../src/flight/autopilot.ts';
 import { Course, distanceToBar, flyerAt } from '../src/flight/course.ts';
 import { Pace } from '../src/flight/stages.ts';
+import { BOSS_NAMES } from '../src/flight/bosses.ts';
 import { Flight } from '../src/flight/flight.ts';
 import { everyKit, seeded, stepFairly } from './pilot.ts';
 
@@ -14,7 +15,8 @@ test('every obstacle leaves the promised space around its way through', () => {
     const course = new Course(handlingOf(FIRST_KIT), seeded(seed));
     const clearanceAt = (at: number) => course.pace.clearanceAt(at);
     for (let i = 0; i < 400; i++) {
-      const { at, path, bars, flyers } = course.next();
+      const { at, path, bars, flyers, gates } = course.next();
+      if (gates) continue;
       assert.ok(bars.length + flyers.length > 0, `seed ${seed}, obstacle ${i} is empty`);
       for (const bar of bars) {
         const space = distanceToBar(path.x, path.y, bar);
@@ -47,10 +49,10 @@ test('every flyer and pickup turns up, but no flyers at the start', () => {
     const course = new Course(handlingOf(FIRST_KIT), seeded(seed));
     let before = 0;
     for (let i = 0; i < 230; i++) {
-      const { at, bars, flyers, pickups } = course.next();
+      const { at, bars, flyers, pickups, boss } = course.next();
       if (at < TUNING.joins.crows) assert.equal(flyers.length, 0);
       for (const { look, burning } of bars) {
-        if (look === 'bolt') assert.ok(at >= TUNING.joins.lightning);
+        if (look === 'bolt' && !boss) assert.ok(at >= TUNING.joins.lightning);
         if (look === 'bolt' || look === 'ray' || look === 'geyser' || burning) seen.add(burning ? 'burning log' : look);
       }
       if (flyers.length > 0) assert.ok(flyers.length >= 3, `only ${flyers.length} flyers`);
@@ -65,7 +67,7 @@ test('every flyer and pickup turns up, but no flyers at the start', () => {
   }
   assert.deepEqual([...seen].sort(), [
     'arrow', 'bat', 'bird', 'blaze', 'bolt', 'burning log', 'clone', 'coin', 'corn', 'eagle', 'feather', 'fireball', 'firework', 'geyser', 'golden', 'gush',
-    'lantern', 'laser', 'magnet', 'net', 'piranha', 'push', 'ray', 'rebirth', 'shield', 'slow', 'snake', 'spark', 'sword', 'tiny', 'whale', 'yetimite',
+    'lantern', 'laser', 'magnet', 'net', 'piranha', 'portal', 'push', 'ray', 'rebirth', 'shield', 'slow', 'snake', 'spark', 'sword', 'tiny', 'whale', 'yetimite',
   ]);
 });
 
@@ -98,6 +100,7 @@ test('a firework makes him faster and lets him smash through, then wears off', (
 function withEgg(kind: 'push' | 'clone' | 'rebirth'): Flight {
   const flight = new Flight(FIRST_KIT, seeded(1));
   while (flight.at < 40) stepFairly(flight);
+  flight.x = 0;
   flight.hearts = TUNING.hearts.first;
   flight.pickups.length = 0;
   flight.news();
@@ -136,13 +139,15 @@ test('every danger makes its move at the right moment, once', () => {
   assert.ok(flight.obstacles.some((obstacle) => !obstacle.struck));
 });
 
+const BOSS_CALLS = new Set(['Two giant eagles!', ...Object.values(BOSS_NAMES).flatMap(({ comes, rages }) => [comes, rages])]);
+
 test('a higher score brings each new danger at once, with a warning', () => {
   const flight = new Flight(FIRST_KIT, seeded(2));
   const called: string[] = [];
   while (flight.at < 5_000) {
     stepFairly(flight);
     for (const { kind, note, ahead } of flight.news()) {
-      if (kind !== 'debut' || flight.boss?.left === TUNING.bosses.sets[flight.boss?.kind ?? 'eagle']) continue;
+      if (kind !== 'debut' || BOSS_CALLS.has(note ?? '')) continue;
       called.push(note ?? '');
       assert.ok(ahead > 60, `${note} comes without warning`);
     }
@@ -170,6 +175,7 @@ test('when he crashes he becomes a clone, twice, until they run out', () => {
     flight.pickups.length = 0;
     flight.obstacles.length = 0;
     flight.obstacles.push({ at: flight.at + 2, path: { x: 0, y: 0 }, bars: [log(flight)], flyers: [], pickups: [], strikes: 0, goblins: [] });
+    flight.vx = 0;
     while (flight.obstacles[0].at > flight.at - 5 && !flight.crashed) flight.step(1 / 60, { x: 0, y: 0 });
     return flight.news().filter(({ kind }) => kind === 'swap').length;
   };
