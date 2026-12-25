@@ -385,11 +385,11 @@ button:focus-visible {
 
 /* A new danger, or a change in the weather. */
 #alert {
-  margin-top: 12px;
-  padding: 6px 20px;
-  border-radius: 14px;
+  margin-top: 8px;
+  padding: 3px 13px 4px;
+  border-radius: 999px;
   background: #b3261a;
-  font: 400 30px/1.15 'Caprasimo', serif;
+  font: 400 18px/1.25 'Caprasimo', serif;
   animation: gain 2.4s ease-out both;
 }
 
@@ -404,13 +404,12 @@ button:focus-visible {
 /* A power he just got. */
 #power {
   margin-top: 6px;
-  padding: 7px 26px 9px;
-  border: 3px solid var(--cream);
+  padding: 2px 13px 3px;
+  border: 2px solid var(--cream);
   border-radius: 999px;
   background: var(--power);
   color: var(--cream);
-  font: 400 clamp(30px, 7vmin, 44px)/1.1 'Caprasimo', serif;
-  text-shadow: 0 2px 0 rgb(43 28 18 / 0.6);
+  font: 400 18px/1.25 'Caprasimo', serif;
   animation: power 1.5s ease-out both;
 }
 
@@ -433,12 +432,12 @@ button:focus-visible {
 @keyframes power {
   0% {
     opacity: 0;
-    transform: scale(0.3) rotate(-6deg);
+    transform: scale(0.6);
   }
 
   12% {
     opacity: 1;
-    transform: scale(1.18) rotate(2deg);
+    transform: scale(1.08);
   }
 
   22%,
@@ -449,53 +448,50 @@ button:focus-visible {
 
   100% {
     opacity: 0;
-    transform: translateY(-14px);
+    transform: translateY(-6px);
   }
 }
 
-/* A finished mission. */
-#finished {
-  margin-top: 8px;
-  padding: 7px 20px;
-  border-radius: 14px;
-  background: var(--brass);
-  color: var(--bark);
-  font-weight: 700;
-  font-size: 21px;
-  animation: gain 3.4s ease-out both;
-}
-
-#finished:empty,
 #hint:empty {
   display: none;
 }
 
-/* On phones: a small, quiet note at the side, above the firework button, so it
-   doesn't draw the eye away from him. */
-@media (max-width: 600px), (max-height: 520px) {
-  #finished {
-    position: absolute;
-    bottom: calc(var(--bottom) + 238px);
-    left: var(--edge);
-    max-width: min(44vw, 170px);
-    margin: 0;
-    padding: 6px 10px;
-    border-radius: 10px;
-    background: rgb(43 28 18 / 0.72);
-    color: var(--cream);
-    font-size: 14px;
-    line-height: 1.2;
-    text-align: left;
-    animation-name: note;
-  }
+/* A finished mission: a small badge in the corner, so nothing covers his way. The score screen says which one it was. */
+#finished {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 10px 2px 7px;
+  border-radius: 999px;
+  background: rgb(43 28 18 / 0.72);
+  color: #ffd766;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.4;
+  animation: note 2.2s ease-out both;
 }
 
-/* Held sideways there is room next to the firework button instead. */
-@media (max-height: 520px) {
-  #finished {
-    bottom: var(--bottom);
-    left: calc(var(--edge) + 112px);
-  }
+#finished:empty {
+  display: none;
+}
+
+#finished svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Only for screen readers. */
+#finished span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 @keyframes note {
@@ -580,8 +576,8 @@ button:focus-visible {
 
 /* What he just got: pops up, then fades. */
 #gain {
-  margin-top: 10px;
-  font: 400 27px/1.1 'Caprasimo', serif;
+  margin-top: 6px;
+  font: 400 21px/1.1 'Caprasimo', serif;
   color: #ffd766;
   animation: gain 0.9s ease-out both;
 }
@@ -631,8 +627,19 @@ button:focus-visible {
 }
 
 #tally,
-#earned {
+#earned,
+#completed {
   line-height: 1.25;
+}
+
+#completed {
+  max-width: 340px;
+  color: #ffd766;
+  text-wrap: balance;
+}
+
+#completed:empty {
+  display: none;
 }
 
 #verdict {
@@ -1010,10 +1017,17 @@ button:focus-visible {
   background: #7d4fc4;
 }
 
-#hearts {
+#corner {
   position: absolute;
   top: calc(var(--top) + 6px);
   left: var(--edge);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+#hearts {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -1070,6 +1084,54 @@ button:focus-visible {
 @keyframes flash {
   from {
     opacity: 1;
+  }
+}
+
+/* New weather: its own label tells, instead of a message in his way. */
+#status #sky[data-new] {
+  background: #b3261a;
+  animation: news 2.4s ease-out;
+}
+
+@keyframes news {
+  15%,
+  45% {
+    transform: scale(1.12);
+  }
+
+  30%,
+  60% {
+    transform: none;
+  }
+}
+
+/* On phones everything a little smaller still. */
+@media (max-width: 600px), (max-height: 520px) {
+  #alert,
+  #power {
+    font-size: 15px;
+  }
+
+  #gain {
+    font-size: 18px;
+  }
+}
+
+/* Held sideways there is little height, but room at the side: below the hearts. */
+@media (max-height: 520px) {
+  #alert,
+  #power {
+    position: absolute;
+    left: var(--edge);
+    margin: 0;
+  }
+
+  #alert {
+    top: calc(var(--top) + 70px);
+  }
+
+  #power {
+    top: calc(var(--top) + 100px);
   }
 }
 
@@ -1946,7 +2008,8 @@ button:disabled {
   }
 
   #tally,
-  #earned {
+  #earned,
+  #completed {
     font-size: 17px;
     line-height: 1.15;
   }

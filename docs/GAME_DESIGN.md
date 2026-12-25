@@ -185,6 +185,8 @@ After about 15 to 20 seconds a blue portal brings him back to the place he left,
 safety. The weather, the bosses and the stages wait meanwhile, but the metres count. There are more coins than
 at home. What is dangerous never looks like the scenery: loose cogwheels are red, dangerous asteroids glow.
 The label under the points says where he is and for how long, so nothing covers the middle of the screen.
+New weather turns its own label red for a moment, and all other messages are one small line at the top, or
+below the hearts on a phone held sideways.
 
 The rules are in `src/flight/portals.ts` and `realms.ts`, the numbers in `warp` in `src/config.ts`, and the
 drawing in `src/world/realms.ts` (places), `beings.ts` (who lives there) and `portal.ts`.
@@ -212,7 +214,8 @@ drawing in `src/world/realms.ts` (places), `beings.ts` (who lives there) and `po
 
 He has three small goals at a time, such as "Collect 20 coins" or "Fly 300 m in one
 flight". They show at the start of a flight, on the pause screen and on the
-Missions screen. A finished one pays 25 to 100 coins, rising by 5 each time, and a new one takes its place. Each kind gets
+Missions screen. A finished one pays 25 to 100 coins, rising by 5 each time, and a new one takes its place. In flight only a small badge under the hearts tells, for
+two seconds, so nothing covers his way; the score screen names what he finished. Each kind gets
 harder every time. All but the flight distance add up over several flights. They pay coins, not
 points, so the leaderboard stays fair.
 

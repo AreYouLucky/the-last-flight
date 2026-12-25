@@ -9,7 +9,7 @@ import type { Cause } from './flight/deaths.ts';
 import { Flight, type Happening } from './flight/flight.ts';
 import { CARRIED, isPower } from './flight/pickups.ts';
 import { type Looks, Wardrobe, wareIn } from './flight/looks.ts';
-import { Missions } from './flight/missions.ts';
+import { Missions, missionText } from './flight/missions.ts';
 import { MusicScreen } from './music-screen.ts';
 import { ProfileScreen } from './profile-screen.ts';
 import {
@@ -83,6 +83,8 @@ let lookX = 0;
 let lookY = 0;
 let particlesDue = 0;
 let isBest = false;
+/** The missions he finished in this flight. */
+let completed: string[] = [];
 /** Made for the first crash. */
 let portrait: Portrait | null = null;
 /** How many times his wings have beaten. */
@@ -211,6 +213,7 @@ function startFlight(on: string | null = null): void {
   dress();
   flight = day ? dailyFlight(day) : new Flight(kit);
   missions.start();
+  completed = [];
   for (const clone of stage.clones) {
     clone.wear(worn(), wardrobe.looks);
     clone.fade();
@@ -262,7 +265,7 @@ function settle(): void {
   wardrobe.coins += flight.coins;
   saveWardrobe(wardrobe.state);
   saveMissions(missions.state);
-  ui.earned(flight.coins, wardrobe.coins);
+  ui.earned(flight.coins, wardrobe.coins, completed);
   ui.result(flight, most, isBest);
   sound.flightOver();
   board.offer({ points: flight.points, metres: flight.metres, seconds: flight.time, kit: worn(), day });
@@ -512,6 +515,7 @@ function fly(dt: number): void {
     saveWardrobe(wardrobe.state);
     saveMissions(missions.state);
     ui.finished(mission, reward);
+    completed.push(missionText(mission));
     sound.play('mission');
   }
   const boosting = flight.boost > 0;

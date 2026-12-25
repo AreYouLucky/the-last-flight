@@ -76,7 +76,8 @@ export const ui = {
     if (screen !== 'crashed') write('#gain', '');
     write('#alert', '');
     write('#power', '');
-    write('#finished', '');
+    find('#sky').removeAttribute('data-new');
+    find('#finished').replaceChildren();
     write('#count', '');
   },
   caption(text: string): void {
@@ -90,6 +91,7 @@ export const ui = {
     const windy = Math.abs(push) > 1.2;
     const text = SKY_NAMES[sky] + (windy ? (push > 0 ? ', pushing right' : ', pushing left') : '');
     const label = find('#sky');
+    if (label.hasAttribute('data-new')) return;
     if (label.textContent !== (SKY_NAMES[sky] && text)) label.textContent = SKY_NAMES[sky] && text;
   },
   /** Calls out a new danger, or something `good`. */
@@ -98,9 +100,14 @@ export const ui = {
     find('#alert').toggleAttribute('data-good', good);
     restart(find('#alert'));
   },
-  /** Calls out a change in the weather. */
+  /** Calls out a change in the weather, in its own label. After a moment `sky` goes on there. */
   weather(sky: Sky): void {
-    if (sky !== 'clear') this.alert(`${SKY_NAMES[sky]}!${isWild(sky) ? ` Coins ×${TUNING.wildCoins}` : ''}`);
+    const label = find('#sky');
+    label.toggleAttribute('data-new', sky !== 'clear');
+    if (sky === 'clear') return;
+    label.textContent = `${SKY_NAMES[sky]}!${isWild(sky) ? ` Coins ×${TUNING.wildCoins}` : ''}`;
+    label.onanimationend = () => label.removeAttribute('data-new');
+    restart(label);
   },
   /** The three missions, on every screen that lists them. */
   missions(missions: Missions): void {
@@ -119,10 +126,13 @@ export const ui = {
     const { total, reward } = missions;
     write('#missions-note', `${total === 0 ? '' : `${total} done. `}The next one earns ${reward} coins for the shop.`);
   },
-  /** Calls out a finished mission. */
+  /** A small badge for a finished mission. Which one it was is on the score screen. */
   finished(mission: Mission, reward: number): void {
-    write('#finished', `${missionText(mission)}: done! +${reward} coins`);
-    restart(find('#finished'));
+    const badge = find('#finished');
+    badge.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-board" /></svg><b></b><span></span>';
+    badge.querySelector('b')!.textContent = `+${reward}`;
+    badge.querySelector('span')!.textContent = ` coins. Mission done: ${missionText(mission)}`;
+    restart(badge);
   },
   /** What is shown at the start of a flight: how to steer if that is new, or else his missions. */
   takeOff(hint: string): void {
@@ -157,7 +167,9 @@ export const ui = {
     restart(find('#count'));
     return true;
   },
-  earned(coins: number, purse: number): void {
+  /** Coins of a flight, and the missions he finished in it. */
+  earned(coins: number, purse: number, completed: string[]): void {
+    write('#completed', completed.length === 0 ? '' : `${completed.length === 1 ? 'Mission' : 'Missions'} done: ${completed.join(' · ')}`);
     write('#earned', `+${coins.toLocaleString('en')} ${coins === 1 ? 'coin' : 'coins'}, ${purse.toLocaleString('en')} in all`);
   },
   /** The numbers at the top, and the firework button. */

@@ -75,7 +75,10 @@
       <section id="hud">
         <p id="points">0</p>
         <p id="metres"></p>
-        <div id="hearts" role="img"></div>
+        <div id="corner">
+          <div id="hearts" role="img"></div>
+          <p id="finished" role="status"></p>
+        </div>
         <div id="status">
           <p id="sky" aria-live="polite"></p>
           <p id="clones"></p>
@@ -94,7 +97,6 @@
         <p id="alert" role="status"></p>
         <p id="gain"></p>
         <p id="power"></p>
-        <p id="finished" role="status"></p>
         <p id="hint"></p>
         <ul id="goals" class="goals"></ul>
         <p id="count" role="status"></p>
@@ -212,6 +214,7 @@
           <p id="result"></p>
           <p id="tally"></p>
           <p id="earned"></p>
+          <p id="completed"></p>
           <form id="save" class="name-form" novalidate>
             <div>
               <input id="nickname" type="text" maxlength="16" placeholder="Your nickname" aria-label="Nickname for the leaderboard" autocomplete="nickname" spellcheck="false" enterkeyhint="done" />
