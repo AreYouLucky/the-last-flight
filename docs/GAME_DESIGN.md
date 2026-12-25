@@ -213,7 +213,7 @@ drawing in `src/world/realms.ts` (places), `beings.ts` (who lives there) and `po
 ## Missions
 
 He has three small goals at a time, such as "Collect 20 coins" or "Fly 300 m in one
-flight". They show at the start of a flight, on the pause screen and on the
+flight". They show for three seconds at the start of a flight, small and at the edge, on the pause screen and on the
 Missions screen. A finished one pays 25 to 100 coins, rising by 5 each time, and a new one takes its place. In flight only a small badge under the hearts tells, for
 two seconds, so nothing covers his way; the score screen names what he finished. Each kind gets
 harder every time. All but the flight distance add up over several flights. They pay coins, not

@@ -506,14 +506,15 @@ button:focus-visible {
   }
 }
 
-/* At the start of a flight: how to steer, or his missions. */
-#hint,
-#goals {
-  margin-top: 14px;
-  padding: 10px 18px;
-  border-radius: 16px;
+/* At the start of a first flight: how to steer. */
+#hint {
+  margin-top: 10px;
+  padding: 5px 14px;
+  border-radius: 14px;
   background: rgb(43 28 18 / 0.72);
   font-weight: 700;
+  font-size: 16px;
+  line-height: 1.25;
   animation: gain 5.5s ease-out both;
 }
 
@@ -545,6 +546,39 @@ button:focus-visible {
 
 .panel .goals {
   gap: 14px;
+}
+
+/* At the start of other flights, his missions: a small note at the edge, soon gone. */
+#goals {
+  position: absolute;
+  top: calc(var(--top) + 44px);
+  left: var(--edge);
+  gap: 3px;
+  margin: 0;
+  padding: 5px 9px 6px;
+  border-radius: 10px;
+  background: rgb(43 28 18 / 0.5);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.25;
+  animation: note 3.2s ease-out both;
+}
+
+#goals li {
+  gap: 1px 10px;
+}
+
+#goals li::after {
+  height: 3px;
+}
+
+/* On a phone held upright it is below the points. */
+@media (max-width: 600px) and (orientation: portrait) {
+  #goals {
+    top: calc(var(--top) + 84px);
+    max-width: 52vw;
+    font-size: 12px;
+  }
 }
 
 /* Three, two, one. */
@@ -1942,21 +1976,6 @@ button:disabled {
 
   #settings > :is(.steerings, .steering-note, button) {
     grid-column: 1 / -1;
-  }
-
-  /* At the side, between the buttons, so they don't hide him. */
-  #hud .goals {
-    position: absolute;
-    top: 66px;
-    left: var(--edge);
-    gap: 4px;
-    margin: 0;
-    padding: 6px 12px;
-    font-size: 15px;
-  }
-
-  #hud .goals li::after {
-    height: 5px;
   }
 
   #title .actions {
