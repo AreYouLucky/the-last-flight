@@ -268,8 +268,8 @@ export const EFFECTS = {
   ignite: (context, out, at) => {
     wash(context, out, { at, length: 3.1, filter: 'bandpass', from: 380, to: 3600, sharp: 0.9, volume: 0.55, attack: 0.1 });
     tone(context, out, { at, length: 3.1, from: 90, to: 760, wave: 'sawtooth', volume: 0.1, attack: 0.2 });
-    // It ticks faster and faster.
-    for (let late = 0.5, gap = 0.4; late < 3.1; gap *= 0.86, late += gap) tone(context, out, { at: at + late, length: 0.05, from: 1300, wave: 'square', volume: 0.07, attack: 0.001 });
+    // It ticks faster and faster. The gaps can't get too small, or it would never reach the end.
+    for (let late = 0.5, gap = 0.4; late < 3.1; gap = Math.max(0.05, gap * 0.86), late += gap) tone(context, out, { at: at + late, length: 0.05, from: 1300, wave: 'square', volume: 0.07, attack: 0.001 });
   },
   release: (context, out, at) => {
     wash(context, out, { at, length: 0.7, filter: 'bandpass', from: 2600, to: 400, volume: 0.6 });
