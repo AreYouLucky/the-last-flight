@@ -1,3 +1,4 @@
+import { inject } from '@vercel/analytics';
 import * as THREE from 'three';
 import './style.css';
 import { type BoardKind, BoardScreen } from './board-screen.ts';
@@ -45,6 +46,9 @@ import { Portrait } from './world/portrait.ts';
 import { WorkshopScreen } from './workshop-screen.ts';
 import { damp } from './world/shapes.ts';
 import { Stage } from './world/stage.ts';
+
+/** Counts visits once deployed on Vercel. */
+inject({ mode: import.meta.env.PROD ? 'production' : 'development' });
 
 /** After a long pause, such as a hidden tab, carry on from here instead of leaping ahead. */
 const LONGEST_FRAME = 0.1;
