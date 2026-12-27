@@ -9,7 +9,7 @@ interface Point {
 }
 
 /** The powers that last for some seconds, and only do something good. */
-export const TIMED = ['slow', 'magnet', 'golden', 'tiny', 'corn', 'lantern', 'chili', 'boots', 'egg', 'fiesta'] as const;
+export const TIMED = ['slow', 'magnet', 'golden', 'tiny', 'corn', 'lantern', 'chili', 'egg', 'fiesta'] as const;
 export type Timed = (typeof TIMED)[number];
 /** What a bad balut does to him. */
 export const AILMENTS = ['dizzy', 'heavy'] as const;
@@ -39,12 +39,12 @@ export const POWER_NAMES: Record<Power | (typeof AILMENTS)[number], string> = {
   push: 'Push all!', clone: 'Clones!', rebirth: '+1 heart', balut: 'Mystery balut!', eggshell: 'Eggshell shield!', hatch: 'Second hatch!',
   bomb: 'Egg bomb!', boomerang: 'Boomerang feather!', tilaok: 'Tilaok!', decoy: 'Decoy chick!', hook: 'Grappling hook!', rocket: 'Overheated rocket!', gun: 'Portal gun!',
   sword: 'Sword!', shield: 'Shield!', slow: 'Slow-mo goggles!', magnet: 'Coin magnet!', golden: 'Double points!', tiny: 'Tiny chick!',
-  corn: 'Corn cannon!', lantern: 'Lantern!', chili: 'Sili breath!', boots: 'Spring boots!', egg: 'Golden egg!', fiesta: 'Fiesta mode!',
+  corn: 'Corn cannon!', lantern: 'Lantern!', chili: 'Sili breath!', egg: 'Golden egg!', fiesta: 'Fiesta mode!',
   dizzy: 'Dizzy!', heavy: 'So heavy!',
 };
 
 /** What can come out of a balut, good and bad. */
-const GOOD = ['slow', 'magnet', 'golden', 'tiny', 'corn', 'chili', 'boots', 'egg', 'fiesta', 'rebirth', 'eggshell', 'clone', 'push'] as const;
+const GOOD = ['slow', 'magnet', 'golden', 'tiny', 'corn', 'chili', 'egg', 'fiesta', 'rebirth', 'eggshell', 'clone', 'push'] as const;
 /** What a balut does. `roll` runs from 0 to 1. */
 export function crack(roll: number): Exclude<Power, 'balut'> | (typeof AILMENTS)[number] {
   const { good } = TUNING.balut;

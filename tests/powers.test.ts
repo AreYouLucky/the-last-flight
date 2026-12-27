@@ -5,7 +5,8 @@ import { autopilot } from '../src/flight/autopilot.ts';
 import { Course, type Obstacle, touches } from '../src/flight/course.ts';
 import { FIRST_KIT, handlingOf } from '../src/flight/equipment.ts';
 import { Flight, type Happening } from '../src/flight/flight.ts';
-import { TIMED, type Timed, isPower } from '../src/flight/pickups.ts';
+import { POWERS, TIMED, type Timed, isPower } from '../src/flight/pickups.ts';
+import { GUIDED } from '../src/guide-screen.ts';
 import { everyKit, seeded } from './pilot.ts';
 
 const STILL = { x: 0, y: 0 };
@@ -126,14 +127,14 @@ test('the corn cannon clears animals out of the way, and nothing else', () => {
 test('lanterns only come at night, and light it up', () => {
   const lanterns = (score: number) => {
     let found = 0;
-    for (let seed = 1; seed <= 25; seed++) {
+    for (let seed = 1; seed <= 100; seed++) {
       const course = new Course(handlingOf(FIRST_KIT), seeded(seed));
       for (let i = 0; i < 150; i++) found += course.next(score).pickups.filter(({ kind }) => kind === 'lantern').length;
     }
     return found;
   };
   assert.equal(lanterns(9_000), 0);
-  assert.ok(lanterns(12_000) > 15);
+  assert.ok(lanterns(12_000) > 45);
 
   const flight = new Flight(FIRST_KIT, seeded(2));
   flight.bonus = 11_000;
@@ -215,4 +216,8 @@ test('the shield protects him for 8 seconds, and costs no hearts or clones', () 
   flight.obstacles.splice(0, flight.obstacles.length, wall());
   for (let i = 0; i < 60; i++) flight.step(1 / 60, STILL);
   assert.ok(flight.crashed);
+});
+
+test('the guide explains every power once', () => {
+  assert.deepEqual([...GUIDED].sort(), ['firework', ...POWERS].sort());
 });

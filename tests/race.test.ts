@@ -77,6 +77,14 @@ test('the ghost is where they were, also when a fight took one of them longer', 
   assert.ok(Math.abs(ghost.placeOn(holes, marks[8]) - marks[8]) < 0.01);
 });
 
+test('a link from before the spring boots were gone still opens', () => {
+  const old = structuredClone(race);
+  Object.assign(old.tape.powers, { 3: 'boots' });
+  const back = unpack(pack(old)!)!;
+  assert.equal(back.tape.powers[3], 'hook');
+  assert.equal(back.points, race.points);
+});
+
 test('broken and made-up links are refused', () => {
   for (const wrong of ['', 'abc', '!!!!', packed.slice(0, 200), packed.slice(0, -4), 'A'.repeat(500), `B${packed.slice(1)}`, 'x'.repeat(70_000)]) assert.equal(unpack(wrong), null);
   assert.equal(unpack(pack({ ...race, name: '<b>x</b>' })!), null);

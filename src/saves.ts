@@ -25,6 +25,9 @@ const VOLUMES = 'chicken-3d.volumes';
 const STEERING = 'chicken-3d.steering';
 const SENSITIVITY = 'chicken-3d.sensitivity';
 const STEERED = 'chicken-3d.steered-by';
+const TAUGHT = 'chicken-3d.taught';
+const VIBRATION = 'chicken-3d.vibration';
+const VISITS = 'chicken-3d.visits';
 
 function read(key: string): string | null {
   try {
@@ -115,6 +118,16 @@ export const knowsSteering = (steering: Steering) => (read(STEERED) ?? '').split
 export const markSteering = (steering: Steering) => {
   if (!knowsSteering(steering)) write(STEERED, `${read(STEERED) ?? ''} ${steering}`.trim());
 };
+/** True once they have taken off, for any kind of flight. */
+export const hasFlown = () => read(STEERED) !== null || loadBest() > 0;
+/** True once they have been through the lesson. */
+export const isTaught = () => read(TAUGHT) === 'yes';
+export const markTaught = () => write(TAUGHT, 'yes');
+export const vibrationOn = () => read(VIBRATION) !== 'off';
+export const saveVibration = (on: boolean) => write(VIBRATION, on ? 'on' : 'off');
+/** The daily gifts. */
+export const loadVisits = () => readJson(VISITS);
+export const saveVisits = (state: unknown) => write(VISITS, JSON.stringify(state));
 /** The track the player picked, or null for the mix. */
 export const loadTrack = () => read(MUSIC);
 export const saveTrack = (id: string | null) => write(MUSIC, id ?? 'mix');

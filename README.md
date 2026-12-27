@@ -33,7 +33,7 @@ Q for the sword and E for the shield.
 
 P, Escape or the button at the top right pauses. The menu that opens has the volume, full
 screen and the settings: steering, and how loud the music and the effects are. M turns the
-sound off and on, and F full screen. On the other screens both have a button at the top left.
+sound off and on, and F full screen. On phones that can vibrate, the settings also switch that off. On the other screens both have a button at the top left.
 Browsers only allow sound after the first press. Full screen is hidden where the browser can't do it,
 as on iPhones.
 
@@ -44,7 +44,9 @@ comment on what each value does. Equipment is in
 [src/flight/equipment.ts](src/flight/equipment.ts) and weather in
 [src/flight/weather.ts](src/flight/weather.ts), missions in
 [src/flight/missions.ts](src/flight/missions.ts), and what the shop sells in
-[src/flight/looks.ts](src/flight/looks.ts). Save the file and the game reloads.
+[src/flight/looks.ts](src/flight/looks.ts). The gifts for coming back every day are in
+[src/flight/visits.ts](src/flight/visits.ts), and the lesson at the start of a player's very first
+flight in [src/flight/lesson.ts](src/flight/lesson.ts). Save the file and the game reloads.
 
 ## The leaderboard on your computer
 

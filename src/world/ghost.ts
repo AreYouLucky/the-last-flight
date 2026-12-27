@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TUNING } from '../config.ts';
 import type { Kit } from '../flight/equipment.ts';
 import { Chicken } from './chicken.ts';
 import { bendable, clamp } from './shapes.ts';
@@ -28,6 +29,7 @@ export class GhostView {
     this.chicken?.root.removeFromParent();
     const chicken = new Chicken();
     chicken.wear(kit);
+    chicken.root.scale.setScalar(TUNING.inFlight);
     chicken.root.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
       part.material = part.geometry.hasAttribute('color') ? this.skin : this.plain;

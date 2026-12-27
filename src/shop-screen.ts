@@ -1,4 +1,5 @@
 import { type Looks, PARTS, type Part, WARES, type Wardrobe, wareIn } from './flight/looks.ts';
+import { WEEK } from './flight/visits.ts';
 import { arrowKeys, make, radios } from './workshop-screen.ts';
 
 const NAMES: Record<Part, string> = { hat: 'Hats', feathers: 'Feathers', trail: 'Trails' };
@@ -8,6 +9,8 @@ const find = <T extends HTMLElement>(selector: string) => document.querySelector
 /** Where coins buy looks. Everything can be tried on first. */
 export class ShopScreen {
   part: Part = 'hat';
+  /** How many days in a row he came back, for what isn't for sale. */
+  inARow = 0;
   private trying: string;
   private readonly wardrobe: Wardrobe;
   private readonly onTry: (looks: Looks) => void;
@@ -77,14 +80,14 @@ export class ShopScreen {
     const wares = find('#wares');
     const { scrollTop } = wares;
     const missingPictures: (() => void)[] = [];
-    wares.replaceChildren(radios(NAMES[part], WARES[part].map(({ id, name, price, colors }) => {
+    wares.replaceChildren(radios(NAMES[part], WARES[part].map(({ id, name, price, colors, gift }) => {
       const button = make('button', 'card');
       const owned = wardrobe.has(part, id);
       const picture = make('i', 'picture');
       if (part === 'trail') picture.append(...sparks(colors));
       else missingPictures.push(() => { picture.style.backgroundImage = `url(${this.picture(part, { ...wardrobe.looks, [part]: id })})`; });
       const worn = wardrobe.looks[part] === id;
-      button.append(picture, make('strong', '', name), make('span', owned ? 'owned' : 'price', worn ? 'Wearing' : owned ? 'Yours' : price.toLocaleString('en')));
+      button.append(picture, make('strong', '', name), make('span', owned || gift ? 'owned' : 'price', worn ? 'Wearing' : owned ? 'Yours' : gift ? 'Daily gift' : price.toLocaleString('en')));
       button.toggleAttribute('data-worn', worn);
       return { button, id, chosen: id === this.trying, pick: () => this.pick(id) };
     })));
@@ -93,12 +96,12 @@ export class ShopScreen {
     const drawn = ++this.drawn;
     for (const picture of missingPictures) this.later(() => { if (drawn === this.drawn) picture(); });
 
-    const { price } = wareIn(part, this.trying);
+    const { price, gift } = wareIn(part, this.trying);
     const buy = find<HTMLButtonElement>('#buy');
     const missing = price - wardrobe.coins;
     const owned = wardrobe.has(part, this.trying);
-    buy.disabled = owned || missing > 0;
-    buy.textContent = owned ? 'He is wearing it' : missing > 0 ? `${missing.toLocaleString('en')} more ${missing === 1 ? 'coin' : 'coins'} needed` : `Buy for ${price.toLocaleString('en')} coins`;
+    buy.disabled = owned || missing > 0 || gift === true;
+    buy.textContent = owned ? 'He is wearing it' : gift ? `Play ${WEEK} days in a row: ${this.inARow} of ${WEEK}` : missing > 0 ? `${missing.toLocaleString('en')} more ${missing === 1 ? 'coin' : 'coins'} needed` : `Buy for ${price.toLocaleString('en')} coins`;
   }
 }
 

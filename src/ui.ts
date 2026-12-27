@@ -21,10 +21,11 @@ const GAINS: Record<Happening['kind'], string> = {
   swap: 'A clone takes over!', close: 'Close call!', debut: '', weather: '',
   won: '', place: '', home: '', stage: '', pop: '', freeze: '',
   slash: 'Slash!', guard: '', warn: '', ending: '', drop: '', blast: 'Egg bomb!', throw: '', crow: 'Tilaok!', lure: '', swing: 'Swing!', ignite: 'Let go in time!',
-  release: 'Phew!', explode: 'Boom!', burn: '', bounce: 'Boing!', cracked: 'Shell cracked!', hatched: 'He hatched again!', laid: 'Golden egg is safe!', spilt: 'The egg broke!', turned: '',
+  release: 'Phew!', explode: 'Boom!', burn: '', cracked: 'Shell cracked!', hatched: 'He hatched again!', laid: 'Golden egg is safe!', spilt: 'The egg broke!', turned: '',
   ring: 'Right back at you!', sent: 'Return to sender!', storm: '', gust: '',
   wound: 'Direct hit!', choose: '', gift: '', portal: '', warp: '', back: 'Welcome back!',
   chain: '', horn: 'Beep beep!', part: '', hop: 'Skipped it!', page: '',
+  lesson: '', bump: 'Oops! No harm done.',
 };
 
 /** What makes him stronger. */
@@ -33,7 +34,7 @@ export const isStrong = (kind: Happening['kind']) => isPower(kind) || kind === '
 /** What has a picture of its own. */
 export type Pictured = Exclude<Shown, 'coin'>;
 
-export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'steering' | 'more' | 'shop' | 'missions' | 'profile' | 'pages' | 'race' | 'ending' | 'flying' | 'paused' | 'ready' | 'crashed' | 'over';
+export type Screen = 'story' | 'title' | 'workshop' | 'board' | 'music' | 'steering' | 'more' | 'shop' | 'missions' | 'profile' | 'pages' | 'guide' | 'gift' | 'race' | 'ending' | 'flying' | 'paused' | 'ready' | 'crashed' | 'over';
 
 const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
@@ -152,18 +153,28 @@ export const ui = {
   takeOff(hint: string): void {
     write('#hint', hint);
     find('#goals').hidden = hint !== '';
+    find('#hint').removeAttribute('data-stays');
+    this.fire.removeAttribute('data-press');
     restart(find('#hint'));
     restart(find('#goals'));
   },
-  get settingsOpen(): boolean {
-    return !find('#settings').hidden;
+  /** What to do now in the lesson, or '' for nothing. With `press` it stays, and points out the firework button. */
+  teach(text: string, press = false): void {
+    write('#hint', text);
+    find('#goals').hidden = true;
+    find('#hint').toggleAttribute('data-stays', press);
+    this.fire.toggleAttribute('data-press', press);
+    restart(find('#hint'));
   },
-  /** Shows the settings in the pause menu, or the menu itself. */
-  settings(open: boolean): void {
-    find('#menu').hidden = open;
-    find('#settings').hidden = !open;
-    write('#paused-title', open ? 'Settings' : 'Paused');
-    find(open ? '#settings-back' : '#resume').focus();
+  /** True in a part of the pause menu that leads back to the menu itself. */
+  get deepInMenu(): boolean {
+    return find('#menu').hidden !== false;
+  },
+  /** Shows a part of the pause menu: the menu itself, the settings, or what the power-ups do. */
+  pauseMenu(part: 'menu' | 'settings' | 'help'): void {
+    for (const id of ['menu', 'settings', 'help']) find(`#${id}`).hidden = id !== part;
+    write('#paused-title', { menu: 'Paused', settings: 'Settings', help: 'Power-ups' }[part]);
+    find(part === 'menu' ? '#resume' : `#${part}-back`).focus();
   },
   /** After a pause they would only be in the way. */
   clearTakeOff(): void {
@@ -227,7 +238,7 @@ export const ui = {
       write('#metres', `${flight.wins} of ${BOSSES.length} bosses beaten`);
     } else {
       write('#points', points.toLocaleString('en'));
-      write('#metres', `${metres.toLocaleString('en')} m${worth > 1 ? ` · Points ×${worth}` : ''}${rival ? ` · ${rival.name} ${rival.points.toLocaleString('en')}` : ''}`);
+      write('#metres', flight.learning ? 'Practice' : `${metres.toLocaleString('en')} m${worth > 1 ? ` · Points ×${worth}` : ''}${rival ? ` · ${rival.name} ${rival.points.toLocaleString('en')}` : ''}`);
     }
     write('#fireworks', String(fireworks));
 

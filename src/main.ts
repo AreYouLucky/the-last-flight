@@ -5,6 +5,10 @@ import { boardConnected, cleanName, makeChallenge, openChallenge } from './board
 import { GAME_TITLE, STANDING_HEIGHT, TUNING } from './config.ts';
 import { dailyFlight, kitOf, today } from './flight/daily.ts';
 import { Ghost, type Race, Recorder, linkTo, pack, planOf, raceFrom, raceIn, unpack } from './race.ts';
+import { Buzz } from './buzz.ts';
+import { AGAIN, GIFTS, PRIZE, Visits, WEEK } from './flight/visits.ts';
+import type { Step } from './flight/lesson.ts';
+import { offerGift, showWeek } from './gift-screen.ts';
 import { FIRST_KIT, type Kit, improve, nextPart } from './flight/equipment.ts';
 import { PAGES, PAGES_REWARD } from './flight/pages.ts';
 import { BOSSES, BOSS_NAMES, type Boss } from './flight/bosses.ts';
@@ -14,13 +18,16 @@ import { CARRIED, isPower } from './flight/pickups.ts';
 import { iconOf } from './world/icons.ts';
 import { type Looks, Wardrobe, wareIn } from './flight/looks.ts';
 import { Missions, missionText } from './flight/missions.ts';
+import { fillGuide } from './guide-screen.ts';
 import { MusicScreen } from './music-screen.ts';
 import { ProfileScreen } from './profile-screen.ts';
 import {
   beenHome, knowsSteering, loadBest, loadDaily, loadKit, loadMissions, loadSensitivity, loadSteering, loadTrack, loadVolumes, loadWardrobe, markHome, markSteering,
   markStorySeen, saveBest, saveDaily, saveKit, saveMissions, saveSensitivity, saveSound, saveSteering, saveTrack, saveVolumes, saveWardrobe, soundOn, storySeen,
 } from './saves.ts';
-import { loadName, loadPages, loadRush, playerId, savePages, saveRush } from './saves.ts';
+import {
+  hasFlown, isTaught, loadName, loadPages, loadRush, loadVisits, markTaught, playerId, savePages, saveRush, saveVibration, saveVisits, vibrationOn,
+} from './saves.ts';
 import { share } from './share.ts';
 import { ShopScreen } from './shop-screen.ts';
 import { Sound } from './sound/sound.ts';
@@ -52,7 +59,7 @@ const CRIES = { bird: 'caw', bat: 'squeak', blaze: 'blaze', piranha: 'splash', a
 /** What he hears first in each world. */
 const REALM_CRIES = { underworld: 'wail', olympus: 'choir', space: 'saucer', machine: 'clank', kitchen: 'sizzle', palengke: 'bell', edsa: 'beep', fiesta: 'whistle', nest: 'musicbox', glitch: 'glitch', past: 'rewind' } as const;
 /** How strongly the drums join the music in each stage. */
-const DRIVE = [0.5, 0.65, 0.8, 0.9, 1];
+const DRIVE = [0.8, 0.85, 0.9, 0.95, 1];
 /** What each boss sounds like when it comes, and when it is beaten. */
 const BOSS_CRIES = { eagle: 'screech', dragon: 'roar', medusa: 'hiss', aliens: 'saucer', yeti: 'growl', zeus: 'thunder', poseidon: 'surge', nomads: 'horn',
   airship: 'propeller', king: 'chomp', queen: 'shriek', witch: 'spell', rival: 'cockcrow' } as const;
@@ -79,6 +86,9 @@ let story: Story | null = null;
 let kit = loadKit();
 const wardrobe = new Wardrobe(loadWardrobe());
 const missions = new Missions(loadMissions());
+const visits = new Visits(loadVisits());
+/** Only on phones: some computers say they can, but nothing happens. */
+const buzz = new Buzz(vibrationOn(), 'vibrate' in navigator && matchMedia('(pointer: coarse)').matches ? (pattern) => void navigator.vibrate(pattern) : null);
 let flight = new Flight(kit);
 /** The day of the daily flight he is on, or null for another one. */
 let day: string | null = null;
@@ -151,7 +161,27 @@ function showTitle(): void {
   rest();
   markStorySeen();
   ui.rushBest(loadRush());
+  showGiftButton();
   show('title');
+}
+
+/** A gift for coming back, once he knows what the game is. */
+const showGiftButton = () => offerGift(hasFlown() ? visits.due(today()) : null);
+
+/** He gets the gift of today, and sees what comes next. */
+function takeGift(): void {
+  const prize = !wardrobe.has(PRIZE.part, PRIZE.id);
+  const gift = visits.take(today());
+  showGiftButton();
+  if (gift === null) return;
+  saveVisits(visits.state);
+  const won = gift === WEEK && prize;
+  if (won) wardrobe.give(PRIZE.part, PRIZE.id);
+  else wardrobe.coins += GIFTS[gift - 1] ?? AGAIN;
+  saveWardrobe(wardrobe.state);
+  sound.play(won ? 'best' : 'buy');
+  showWeek(gift, prize, won, prize ? pictures.ofLook('feathers', { ...wardrobe.looks, hat: 'none', [PRIZE.part]: PRIZE.id }, FIRST_KIT) : '');
+  show('gift');
 }
 
 /** Whoever came for a race hasn't seen the story yet. */
@@ -264,6 +294,7 @@ function leaveEnding(): void {
   chicken.equipped = true;
   stage.flock.group.visible = false;
   chicken.root.position.set(flight.x, flight.y, 0);
+  stage.power(flight.powers, flight.size * TUNING.inFlight);
   aim(0);
   stage.camera.position.copy(from);
   stage.camera.lookAt(target);
@@ -330,6 +361,7 @@ function findPart(): void {
 function showShop(): void {
   enterWorkshop();
   show('shop');
+  shop.inARow = visits.inARow(today());
   shop.open();
 }
 
@@ -368,7 +400,8 @@ function startFlight(kind: BoardKind = 'all', race: Race | null = null): void {
   standAtCliff(stage);
   if (screen === 'over') titleCamera(stage, 0);
   dress();
-  flight = day ? dailyFlight(day) : race ? new Flight(race.kit, undefined, planOf(race)) : new Flight(kit, undefined, { mode: rush ? 'rush' : 'normal' });
+  const lesson = !day && !race && !rush && best === 0 && !isTaught();
+  flight = day ? dailyFlight(day) : race ? new Flight(race.kit, undefined, planOf(race)) : new Flight(kit, undefined, { mode: rush ? 'rush' : 'normal', lesson });
   missions.start();
   completed = [];
   for (const clone of stage.clones) {
@@ -389,13 +422,23 @@ function startFlight(kind: BoardKind = 'all', race: Race | null = null): void {
   markSteering(steering);
 }
 
+/** What each step of the lesson says. The last one is called out like a new place. */
+function teach(step: Step | null): void {
+  if (step === 'steer') ui.teach(hintFor(steering));
+  else if (step === 'climb') ui.teach('Now climb over the logs!');
+  else if (step === 'coins') ui.teach('Grab the coins! They buy gear and costumes.');
+  else if (step === 'firework') ui.teach(touchscreen ? 'No way through? Tap the firework!' : 'No way through? Press Space for a firework!', true);
+  else ui.teach('');
+}
+
 function pause(): void {
   if (screen !== 'flying' && screen !== 'ready') return;
+  buzz.stop();
   saveMissions(missions.state);
   ui.missions(missions);
   ui.clearTakeOff();
   show('paused');
-  ui.settings(false);
+  ui.pauseMenu('menu');
 }
 
 /** Three, two, one, so he doesn't fly on before your fingers are back. */
@@ -403,6 +446,7 @@ function getReady(): void {
   (document.activeElement as HTMLElement | null)?.blur();
   ui.score(flight);
   ui.clearTakeOff();
+  if (flight.learning && flight.boost === 0) teach(flight.teaching);
   steer();
   show('ready');
 }
@@ -474,18 +518,19 @@ function crash(): void {
   stage.particles.burst(chicken.root.position, SPLINTERS);
   chicken.rockets.visible = false;
   stage.showClones(0, 0);
-  stage.power();
+  stage.power(undefined, TUNING.inFlight);
   stage.shield(0, 1);
   ui.warning(false);
   flight.cobs.length = 0;
   sound.play('crash');
+  buzz.play('crash');
   if (flight.cause) takePicture(flight.cause);
   settle();
   show('crashed');
 }
 
 /** Plays the sound of what just happened. */
-function hear({ kind, obstacle, times = 1 }: Happening): void {
+function hear({ kind, obstacle, times = 1, note }: Happening): void {
   if (kind === 'coin') sound.coin();
   else if (kind === 'close') sound.play((['close', 'close2', 'close3', 'close4', 'close5'] as const)[times - 1]);
   else if (kind === 'wound') {
@@ -500,6 +545,10 @@ function hear({ kind, obstacle, times = 1 }: Happening): void {
   else if (kind === 'storm') for (const name of ['screech', 'thunder', 'alarm'] as const) sound.play(name);
   else if (kind === 'ring') sound.play('portal');
   else if (kind === 'horn') sound.play('beep');
+  else if (kind === 'bump') sound.play('smash');
+  else if (kind === 'lesson') {
+    if (note === 'real') sound.play('mission');
+  }
   else if (kind === 'sent') sound.play('hex');
   else if (kind === 'stage') for (const name of ['alarm', 'thunder'] as const) sound.play(name);
   else if (kind !== 'strike') sound.play(kind);
@@ -512,12 +561,21 @@ function hear({ kind, obstacle, times = 1 }: Happening): void {
   }
 }
 
+/** Lets the phone buzz for what he should feel. */
+function feel({ kind, obstacle }: Happening): void {
+  if (kind === 'close' || kind === 'bump') buzz.play('close');
+  else if (kind === 'hurt' || kind === 'swap' || kind === 'cracked') buzz.play('hurt');
+  else if (kind === 'debut' && obstacle?.boss) buzz.play('boss');
+  else if (kind === 'strike' && obstacle?.bars[0]?.look === 'bolt') buzz.play('bolt');
+}
+
 /** Shows what just happened: sparkles, bangs and flying rubble. */
 function celebrate(news: Happening): void {
   const { particles } = stage;
   spot.set(news.x, news.y, -news.ahead);
   ui.gain(news);
   hear(news);
+  feel(news);
   if (news.kind === 'coin') particles.burst(spot, SPARKS);
   const { kind } = news;
   if (kind === 'pop') particles.burst(spot, POPCORN);
@@ -526,6 +584,16 @@ function celebrate(news: Happening): void {
     particles.burst(spot, stars(POWER_COLORS[kind]));
     particles.burst(spot, GLITTER);
   }
+  if (kind === 'lesson') {
+    teach(news.note as Step);
+    if (news.note === 'real') {
+      markTaught();
+      ui.alert('Now for real!', true);
+      stage.empower(0xffd447);
+    }
+  }
+  // He found the button.
+  if (kind === 'fire' && flight.learning) ui.teach('');
   if (news.kind === 'fire') for (const burst of bang) particles.burst(spot, burst);
   if (kind === 'push') stage.startWave();
   if (kind === 'slash') {
@@ -556,7 +624,6 @@ function celebrate(news: Happening): void {
     particles.burst(spot, RUBBLE);
     particles.burst(spot, SPLASH);
   }
-  if (kind === 'bounce') particles.burst(spot, stars(POWER_COLORS.boots));
   if (kind === 'cracked') particles.burst(spot, SHELLS);
   if (kind === 'laid') particles.burst(spot, stars(POWER_COLORS.egg));
   if (kind === 'spilt') particles.burst(spot, stars(0xffe45c), 10);
@@ -640,7 +707,7 @@ function celebrate(news: Happening): void {
     particles.burst(spot, BANG[0]);
     particles.burst(spot, BANG[1]);
   }
-  if ((news.kind === 'smash' || news.kind === 'hurt') && news.obstacle) {
+  if ((kind === 'smash' || kind === 'hurt' || kind === 'bump') && news.obstacle) {
     const { bars, flyers } = news.obstacle;
     const animals = flyers.length > 0 && !NO_FEATHERS.includes(flyers[0].look);
     const shards = animals ? PLUMES : ROCKS.includes(bars[0]?.look ?? flyers[0]?.look) ? RUBBLE : bars[0]?.look === 'bolt' ? BANG[3] : TIMBER;
@@ -657,10 +724,10 @@ const NO_FEATHERS: string[] = ['bomb', 'hex', 'balloon', 'blaze', 'asteroid', 'm
 const ROCKS: string[] = ['rock', 'fang', 'column', 'asteroid', 'meteor', 'concrete', 'crayon'];
 
 /** What throws him somewhere, so he isn't led back to where he was. */
-const CARRY_OFF: Happening['kind'][] = ['hop', 'warp', 'back', 'gush', 'swap', 'swing', 'bounce', 'dizzy'];
+const CARRY_OFF: Happening['kind'][] = ['hop', 'warp', 'back', 'gush', 'swap', 'swing', 'dizzy'];
 
 /** The screens he can take off from. */
-const FROM_MENU: Screen[] = ['title', 'workshop', 'board', 'music', 'steering', 'shop', 'missions', 'more', 'profile', 'pages'];
+const FROM_MENU: Screen[] = ['title', 'workshop', 'board', 'music', 'steering', 'shop', 'missions', 'more', 'profile', 'pages', 'guide', 'gift'];
 
 /** Space, Enter, or a press on a Fly button. */
 function confirm(): void {
@@ -705,6 +772,13 @@ const shop = new ShopScreen(wardrobe, dress, (bought) => {
   saveWardrobe(wardrobe.state);
   sound.play(bought ? 'buy' : 'cluck');
 }, (part, looks) => pictures.ofLook(part, looks, FIRST_KIT), (take) => pictures.later(take));
+
+/** Explains the power-ups, on a screen of its own or in the pause menu, from the top. */
+function openGuide(inside: string): void {
+  const guide = document.querySelector<HTMLElement>(`${inside} .guide`)!;
+  fillGuide(guide, (kind, place) => pictures.later(() => { place.style.backgroundImage = `url(${ui.icon(kind)})`; }));
+  requestAnimationFrame(() => { guide.scrollTop = 0; });
+}
 
 /** Puts the pictures of bosses where they belong. */
 function hangBosses(places: string): void {
@@ -820,7 +894,9 @@ function fly(dt: number): void {
   const { seconds, aside } = TUNING.clone;
   stage.showClones(Math.min(1, flight.clones * 3, (seconds - flight.clones) * 3 + 0.05) * Number(flight.clones > 0), aside, flight.sides);
 
-  stage.power(flight.powers, flight.size);
+  // He gets a little smaller as he leaves the cliff.
+  const away = Math.min(1, Math.max(0, flight.at / 25));
+  stage.power(flight.powers, flight.size * (1 - (1 - TUNING.inFlight) * away));
   stage.shield(flight.shield, TUNING.shield.seconds);
 
   aim(dt);
@@ -912,7 +988,7 @@ function tick(dt: number): void {
   if (screen === 'workshop' || screen === 'shop') turnAround();
   if (screen === 'shop') showTrail(dt);
   if (FROM_MENU.includes(screen) || screen === 'flying') chatter(dt);
-  if (screen === 'title' || screen === 'board' || screen === 'music' || screen === 'steering' || screen === 'missions' || screen === 'more' || screen === 'profile' || screen === 'pages' || screen === 'race') {
+  if (screen === 'title' || screen === 'board' || screen === 'music' || screen === 'steering' || screen === 'missions' || screen === 'more' || screen === 'profile' || screen === 'pages' || screen === 'guide' || screen === 'gift' || screen === 'race') {
     titleCamera(stage, time);
     chicken.pose.strength = 0.08;
   } else if (screen === 'flying') {
@@ -991,6 +1067,25 @@ for (const slider of sliders) {
   // Let go of it, and you hear how loud that is.
   slider.addEventListener('change', () => sound.coin());
 }
+/** The same switch, in the pause menu and under Steering. */
+const switches = document.querySelectorAll<HTMLInputElement>('.vibration input');
+function showVibration(): void {
+  for (const input of switches) {
+    input.checked = buzz.on;
+    input.parentElement!.hidden = !buzz.works;
+    input.parentElement!.querySelector('b')!.textContent = buzz.on ? 'On' : 'Off';
+  }
+}
+showVibration();
+for (const input of switches) {
+  input.addEventListener('change', () => {
+    buzz.on = input.checked;
+    saveVibration(buzz.on);
+    showVibration();
+    // So he knows what it is like.
+    buzz.play('boss');
+  });
+}
 ui.sound.addEventListener('click', (event) => {
   switchSound();
   // After a tap, Space should fire a firework again, not press this button.
@@ -1034,7 +1129,7 @@ window.addEventListener('keydown', (event) => {
   if ((event.code === 'KeyP' || event.code === 'Escape') && !event.repeat && !typing) {
     if (screen !== 'paused') pause();
     // Escape goes back one step at a time.
-    else if (event.code === 'Escape' && ui.settingsOpen) ui.settings(false);
+    else if (event.code === 'Escape' && ui.deepInMenu) ui.pauseMenu('menu');
     else getReady();
   }
   if (event.repeat || typing || event.ctrlKey || event.metaKey) return;
@@ -1087,8 +1182,17 @@ onClick('.to-missions', showMissions);
 onClick('#to-ending', startEnding);
 onClick('#pause', pause);
 onClick('#resume', getReady);
-onClick('#to-settings', () => ui.settings(true));
-onClick('#settings-back', () => ui.settings(false));
+onClick('#to-settings', () => ui.pauseMenu('settings'));
+onClick('#settings-back', () => ui.pauseMenu('menu'));
+onClick('#to-help', () => {
+  openGuide('#help');
+  ui.pauseMenu('help');
+});
+onClick('#help-back', () => ui.pauseMenu('menu'));
+onClick('#to-guide', () => {
+  openGuide('#guide');
+  show('guide');
+});
 // Any other press closes the list of missions again.
 document.addEventListener('click', ({ target }) => {
   if (screen === 'over') ui.unfold((target as HTMLElement).closest('#completed-count') ? undefined : false);
@@ -1098,6 +1202,8 @@ onClick('#stop', stopHere);
 // Someone called, or another tab is open.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
+  // The page may have been open since yesterday.
+  else if (screen === 'title') showGiftButton();
 });
 onClick('.to-title', goHome);
 onClick('#challenge', () => void challenge());
@@ -1109,6 +1215,14 @@ onClick('.to-profile', () => {
   profile.open(best, wardrobe.coins, fromBoard);
 });
 onClick('#profile-back', () => (profile.fromBoard ? showBoard(board.kind) : show('more')));
+onClick('#to-gift', takeGift);
+onClick('#gift-wear', () => {
+  wardrobe.wear(PRIZE.part, PRIZE.id);
+  saveWardrobe(wardrobe.state);
+  dress();
+  document.querySelector<HTMLElement>('#gift-wear')!.hidden = true;
+  sound.play('cluck');
+});
 onClick('#to-music', () => show('music'));
 onClick('#to-steering', () => show('steering'));
 onClick('#to-pages', showPages);

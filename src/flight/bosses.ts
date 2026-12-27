@@ -102,7 +102,7 @@ type Copy = 'bombs' | 'fire' | 'blades' | 'rays' | 'clones' | 'dash' | 'shell';
 const COPIES: Partial<Record<Power, Copy>> = {
   bomb: 'bombs', balut: 'bombs', egg: 'bombs', hatch: 'bombs', chili: 'fire', corn: 'fire', lantern: 'fire', boomerang: 'blades', sword: 'blades', magnet: 'blades',
   tilaok: 'rays', push: 'rays', golden: 'rays', fiesta: 'rays', slow: 'rays', clone: 'clones', decoy: 'clones', tiny: 'clones', rebirth: 'clones',
-  rocket: 'dash', hook: 'dash', boots: 'dash', shield: 'shell', eggshell: 'shell',
+  rocket: 'dash', hook: 'dash', shield: 'shell', eggshell: 'shell',
 };
 export const copyOf = (power: Power | undefined): Copy | undefined => (power ? COPIES[power] : undefined);
 

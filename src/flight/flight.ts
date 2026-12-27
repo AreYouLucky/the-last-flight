@@ -7,8 +7,9 @@ import {
   AILMENTS, type Carried, type Item, LASTING, type Lasting, type Pickup, POWER_NAMES, type Power, crack, isCarried, isItem, isKept, isTimed, reachFor,
 } from './pickups.ts';
 import { GIFT_NAMES, type Gift, type Gifts } from './gifts.ts';
+import { LESSON, type Step } from './lesson.ts';
 import { PLACE_NAMES, placeAt } from './places.ts';
-import { type Portal, REALM_NAMES, type Realm, TWIST_NAMES, type Twist, hintOf, isRisky } from './portals.ts';
+import { type Portal, REALM_NAMES, type Realm, TWIST_NAMES, type Twist, isRisky } from './portals.ts';
 import { type Past, behind } from './realms.ts';
 import { seeded } from './random.ts';
 import type { Plan, Tape } from './tape.ts';
@@ -37,8 +38,10 @@ export interface Happening {
     | 'sent' | 'storm' | 'gust'
     // Three portals without a hit, a horn, a rare wing part, and a leap with the portal gun.
     | 'chain' | 'horn' | 'part' | 'hop'
+    // The next step of the lesson, and a bump that costs nothing there.
+    | 'lesson' | 'bump'
     // What his powers do.
-    | 'drop' | 'blast' | 'throw' | 'crow' | 'lure' | 'swing' | 'ignite' | 'release' | 'explode' | 'burn' | 'bounce' | 'cracked' | 'hatched' | 'laid' | 'spilt' | 'turned'
+    | 'drop' | 'blast' | 'throw' | 'crow' | 'lure' | 'swing' | 'ignite' | 'release' | 'explode' | 'burn' | 'cracked' | 'hatched' | 'laid' | 'spilt' | 'turned'
     | (typeof AILMENTS)[number];
   points: number;
   x: number;
@@ -83,8 +86,6 @@ const NO_WEATHER = { sky: 'clear', push: 0, lift: 0, drag: 0, sink: 0, sight: 1,
 
 /** What the corn cannon can hit. */
 const ANIMALS: Flyer['look'][] = ['bird', 'bat', 'piranha', 'snake', 'yetimite', 'ghost', 'skull', 'angel', 'saucer'];
-/** What he can bounce off with his spring boots. The big ones are bosses. */
-const HEADS: Flyer['look'][] = [...ANIMALS, 'whale', 'eagle', 'king', 'rival', 'balloon'];
 /** Bosses that come close. With a firework he rams them. */
 const RAMS: Flyer['look'][] = ['eagle', 'balloon', 'king', 'rival'];
 
@@ -141,8 +142,6 @@ export class Flight {
   shell = false;
   hatch = false;
   private hatched = false;
-  /** Bounces in a row with his spring boots. */
-  private bounces = 0;
   /** The egg bomb that falls, the feather he threw, the wooden chick that enemies chase, and the rope he swings on. */
   bomb: { age: number; x: number; y: number } | null = null;
   boomerang: Boomerang | null = null;
@@ -160,6 +159,9 @@ export class Flight {
   readonly daily: boolean;
   /** True for a boss rush: all bosses, one after another. */
   readonly rush: boolean;
+  /** True if it starts with the lesson, and the step he is at. */
+  readonly lesson: boolean;
+  teaching: Step | null = null;
   private untilCob = 0;
   /** The boss that is after him, the attacks still to come, and how many eagles or saucers there are. */
   boss: { kind: Boss; left: number; count: number; pays: number; furious: boolean; storm: boolean; shell: boolean } | null = null;
@@ -208,16 +210,17 @@ export class Flight {
     this.handling = handlingOf(kit);
     this.daily = plan.mode === 'daily';
     this.rush = plan.mode === 'rush';
+    this.lesson = plan.lesson ?? false;
     this.hearts = (this.rush ? TUNING.rush.hearts : TUNING.hearts.first) + heartsOf(kit);
     this.mostHearts = TUNING.hearts.most + heartsOf(kit);
     this.course = new Course(plainHandling(kit), random, plan);
-    this.weather = new Weather(seeded(this.course.seed));
+    this.weather = new Weather(seeded(this.course.seed), this.lesson ? LESSON.metres : 0);
     this.conditions = this.weather.at(0, this.handling);
     this.lookAhead();
   }
 
   get metres(): number {
-    return Math.max(0, Math.floor(this.at + this.warped));
+    return Math.max(0, Math.floor(this.at + this.warped - (this.lesson ? LESSON.metres : 0)));
   }
 
   /** With these two the same course can be flown again. */
@@ -229,15 +232,20 @@ export class Flight {
     return this.course.tape;
   }
 
+  /** True while nothing counts yet, and nothing can hurt him. */
+  get learning(): boolean {
+    return this.lesson && this.at < LESSON.metres;
+  }
+
   get points(): number {
-    return this.metres + Math.floor(this.extra) + this.bonus;
+    return this.learning ? 0 : this.metres + Math.floor(this.extra) + this.bonus;
   }
 
   /** Everything is worth this many times more. */
   get worth(): number {
-    const { mirror, chain } = TUNING.warp;
+    const { chain } = TUNING.warp;
     return STAGES[this.stage].worth * (this.powers.golden > 0 ? TUNING.golden.worth : 1)
-      * (this.warp?.twist === 'mirror' ? mirror : 1) * (this.chained > 0 ? chain.worth : 1);
+      * (this.chained > 0 ? chain.worth : 1);
   }
 
   /** His size: 1, or less while he is tiny. */
@@ -248,8 +256,7 @@ export class Flight {
 
   /** True while left is right. */
   get flipped(): boolean {
-    // Dizzy behind the mirror, everything is as it should be again.
-    return this.powers.dizzy > 0 !== (this.warp?.twist === 'mirror');
+    return this.powers.dizzy > 0;
   }
 
   /** What he took from the gates in this flight. */
@@ -445,6 +452,20 @@ export class Flight {
     return cleared;
   }
 
+  /** Goes on to the next step of the lesson. After the last one the flight begins, as if he had just jumped. */
+  private teach(): void {
+    const { steps } = LESSON;
+    const { step } = steps.findLast(({ from }) => this.at >= from)!;
+    if (step === this.teaching) return;
+    this.teaching = step;
+    if (step === 'firework' || step === 'real') this.fireworks = Math.max(this.fireworks, TUNING.firework.first);
+    if (step === 'real') {
+      this.time = this.bonus = this.extra = this.combo = this.missed = 0;
+      this.past.obstacles.length = this.past.track.length = 0;
+    }
+    this.report('lesson', this.x, this.y, 0, 0, undefined, step);
+  }
+
   /** What happened since the last time this was asked. */
   news(): Happening[] {
     return this.happened.splice(0);
@@ -471,7 +492,6 @@ export class Flight {
       // He kept the golden egg safe all the way.
       if (power === 'egg' && this.powers.egg === 0) this.report('laid', this.x, this.y, 0, TUNING.egg.points);
     }
-    if (this.powers.boots === 0) this.bounces = 0;
 
     const { lantern } = this.powers;
     this.flare = Math.max(0, this.flare - dt);
@@ -512,7 +532,10 @@ export class Flight {
     const { firework, gush, rocket, hook } = TUNING;
     const rush = this.riding !== null ? rocket.speed : this.boost > 0 ? firework.speed : this.swing ? hook.speed : this.gush > 0 ? gush.speed : 1;
     const choosing = this.gates !== undefined;
-    const slowed = choosing ? TUNING.gates.speed : this.powers.slow > 0 && rush === 1 ? TUNING.slow.speed : 1;
+    const toWall = LESSON.blocked - this.at;
+    // He waits for the player to find the button.
+    const waiting = this.learning && toWall > 0 && toWall < LESSON.waits && this.fireworks > 0 && rush === 1;
+    const slowed = waiting ? LESSON.slow : choosing ? TUNING.gates.speed : this.powers.slow > 0 && rush === 1 ? TUNING.slow.speed : 1;
     // Another world is as fast as the real one was when he left.
     const top = pace.speedAt(this.warp?.from ?? this.at) * handling.speed * rush;
     // After the gates he picks up speed slowly, to find the way again.
@@ -543,6 +566,7 @@ export class Flight {
     }
 
     if (this.warp && this.at >= this.warp.until) this.leave(this.warp);
+    if (this.lesson && this.teaching !== 'real') this.teach();
     const { place } = placeAt(this.warp?.from ?? this.at);
     if (place !== this.place) this.report('place', this.x, this.y, 0, 0, undefined, `${PLACE_NAMES[place]}!`);
     this.place = place;
@@ -557,7 +581,7 @@ export class Flight {
     this.collect();
     this.watch();
     this.remember();
-    const body = TUNING.hitRadius * this.size;
+    const body = TUNING.hitRadius * TUNING.inFlight * this.size;
     for (const obstacle of this.obstacles) {
       const ahead = obstacle.at - this.at;
       const { x, y } = obstacle.path;
@@ -614,7 +638,7 @@ export class Flight {
         }
       }
       // A close call, judged as he passes it.
-      if (ahead <= 0 && ahead > -this.speed * dt && obstacle.pushed === undefined && this.safe === 0 && obstacle.bars.length + obstacle.flyers.length > 0) {
+      if (ahead <= 0 && ahead > -this.speed * dt && obstacle.pushed === undefined && this.safe === 0 && !this.learning && obstacle.bars.length + obstacle.flyers.length > 0) {
         const spare = roomToSpare(this.x, this.y, ahead, obstacle, body);
         if (spare > 0 && !obstacle.passed) this.judge(spare);
       }
@@ -622,7 +646,12 @@ export class Flight {
     }
     const hit = this.obstacles.findIndex((obstacle) => touches(this.x, this.y, obstacle.at - this.at, obstacle, body));
     if (hit < 0) return;
-    if (this.powers.boots > 0 && this.bounce(this.obstacles[hit], body)) return;
+    if (this.learning && this.safe === 0) {
+      const [bumped] = this.obstacles.splice(hit, 1);
+      this.speed *= 0.5;
+      this.report('bump', this.x, this.y, bumped.at - this.at, 0, bumped);
+      return;
+    }
     if (this.safe === 0 && this.shell) {
       this.crackShell(this.obstacles[hit]);
       return;
@@ -745,23 +774,6 @@ export class Flight {
     this.report('cracked', this.x, this.y, obstacle.at - this.at, 0, obstacle);
     this.knock(-4, metres, () => true, 'pop');
     this.outlast(obstacle);
-  }
-
-  /** With spring boots he bounces off the head of whatever he lands on. True if he did. */
-  private bounce(obstacle: Obstacle, body: number): boolean {
-    const ahead = obstacle.at - this.at;
-    const part = touched(this.x, this.y, ahead, obstacle, body);
-    if (!part || !('weaveX' in part) || !HEADS.includes(part.look)) return false;
-    // Not from below: that is where the teeth are.
-    if (this.y < flyerAt(part, ahead).y - 0.4) return false;
-    const { points, up } = TUNING.boots;
-    this.bounces += 1;
-    this.vy = up;
-    this.safe = Math.max(this.safe, 0.4);
-    if (RAMS.includes(part.look)) this.strike();
-    obstacle.flyers.splice(obstacle.flyers.indexOf(part), 1);
-    this.report('bounce', this.x, this.y - 0.8, 0, points * this.bounces);
-    return true;
   }
 
   /** Moves on whatever he dropped, threw, lit or hangs from. */
@@ -985,7 +997,6 @@ export class Flight {
   /** Back to where he left. */
   private leave({ from, waiting, twist, realm, handling }: Warp): void {
     const { points, warp } = TUNING;
-    // Behind the mirror this counts double, too.
     const reward = points.warp + (twist === 'glitch' ? points.glitch : twist && isRisky({ realm, seed: 0, twist }) ? points.risk : 0);
     this.report('back', this.x, this.y, 0, reward, undefined, 'Welcome back!');
     this.warp = null;
@@ -1133,9 +1144,9 @@ export class Flight {
       const pickup = this.pickups[i];
       const ahead = pickup.at - this.at;
       if (pickup.portal && !pickup.seen && ahead < DEBUT) {
-        const pair = this.pickups.filter(({ kind, at }) => kind === 'portal' && at === pickup.at).sort((a, b) => a.x - b.x);
-        for (const one of pair) one.seen = true;
-        this.report('portal', pickup.x, pickup.y, ahead, 0, undefined, pair.map(({ portal }) => hintOf(portal!)).join(' or '));
+        // Where they lead is a surprise.
+        for (const one of this.pickups) if (one.portal && one.at === pickup.at) one.seen = true;
+        this.report('portal', pickup.x, pickup.y, ahead, 0, undefined, 'Left or right?');
       }
       if (!this.takes(pickup)) continue;
       this.pickups.splice(i, 1);

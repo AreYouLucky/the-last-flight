@@ -9,7 +9,7 @@ export type Mood = 'quiet' | 'listen' | 'flight' | 'sad';
 
 /** `open` is the highest pitch let through, in hertz: low sounds muffled, like music behind a door. */
 const MOODS: Record<Mood, { volume: number; open: number }> = {
-  quiet: { volume: 0.5, open: 900 },
+  quiet: { volume: 0.6, open: 3200 },
   /** While choosing music. */
   listen: { volume: 1, open: 20000 },
   flight: { volume: 1, open: 20000 },
@@ -115,7 +115,8 @@ export class Music {
     if (mood !== this.mood) {
       this.mood = mood;
       if (mood === 'flight' || mood === 'listen') this.playFrom(this.entrance());
-      if (mood === 'flight' && !this.bossTune) this.prepareFight();
+      // A fight should sound different from the flight.
+      if (mood === 'flight' && (!this.bossTune || this.bossTune.track === this.track)) this.prepareFight();
       const { volume, open } = MOODS[mood];
       this.volume.gain.setTargetAtTime(volume, now, 0.15);
       this.filter.frequency.setTargetAtTime(open, now, mood === 'sad' ? 0.3 : 0.12);
@@ -150,7 +151,6 @@ export class Music {
     if (this.asked) return;
     this.asked = true;
     let track = this.bossTracks.next();
-    // A fight should sound different from the flight.
     if (track === this.track) track = this.bossTracks.next();
     this.load(track, 'fight').then((tune) => { this.bossTune = tune; })
       // The next flight or fight tries again. Until then the other music plays on.

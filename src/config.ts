@@ -113,8 +113,6 @@ export const TUNING = {
     spare: 100,
     /** The horns of the traffic push him this hard. */
     horn: 5,
-    /** Behind the mirror everything counts this many times. */
-    mirror: 2,
     /** So many portals in a row without a hit, and everything counts `worth` times until he is hit, but not longer than so many seconds. */
     chain: { portals: 3, worth: 3, seconds: 30 },
   },
@@ -148,7 +146,7 @@ export const TUNING = {
     push: 3, clone: 3, rebirth: 3, sword: 2.4, shield: 2.4,
     bomb: 3, chili: 3, boomerang: 3, tilaok: 2.6,
     eggshell: 3, decoy: 2.6, hatch: 1.6,
-    slow: 3, boots: 3, tiny: 2.4, hook: 2.6,
+    slow: 3, tiny: 2.4, hook: 2.6,
     magnet: 2.4, golden: 2, egg: 2.4, fiesta: 2.6,
     corn: 2.2, balut: 3, rocket: 2.4, gun: 2.4, lantern: 5,
   },
@@ -215,7 +213,7 @@ export const TUNING = {
   /** The egg falls for so many seconds. Then it clears everything lower than him, this many metres ahead. */
   bomb: { falls: 0.4, metres: 110 },
   /** He breathes fire this far, and this wide around him. */
-  chili: { seconds: 3, metres: 48, wide: 3.4 },
+  chili: { seconds: 12, metres: 48, wide: 3.4 },
   /** Flies so many metres out and back, and hits what is this close to it. It comes back wider. */
   boomerang: { seconds: 1.3, metres: 80, out: 4, back: 9 },
   /** Everything alive this many metres ahead drops out of the sky. */
@@ -226,14 +224,12 @@ export const TUNING = {
   decoy: { seconds: 7, metres: 60 },
   /** After a crash he hatches once more, and nothing can hurt him for a while. */
   hatch: { safe: 3, metres: 60 },
-  /** Bounces off heads. Every bounce is worth `points` more than the one before. */
-  boots: { seconds: 10, points: 25, up: 9 },
   /** A swing on the rope: this much faster, for so many seconds. */
   hook: { seconds: 1.5, speed: 1.55, safeAfter: 0.5 },
   /** Carry the golden egg this long without a hit, and it is worth so many points. */
   egg: { seconds: 12, points: 400 },
   /** Enemies turn into coins, this many metres ahead. */
-  fiesta: { seconds: 5, metres: 90 },
+  fiesta: { seconds: 15, metres: 90 },
   /** The chance that the balut does him good. */
   balut: { good: 0.65 },
   /** What a bad balut does: left is right, or he is as heavy as a stone. */
@@ -259,6 +255,8 @@ export const TUNING = {
 
   /** Size of the ball around his body that counts as a hit. Wing tips never count. */
   hitRadius: 0.65,
+  /** In flight he is this share of his size, and so is what counts as a hit. Smaller, he seems to fly faster. */
+  inFlight: 0.92,
 
   /** The space he can fly in. The edges stop him but don't hurt him. */
   bounds: { side: 10, low: 1.6, high: 15 },

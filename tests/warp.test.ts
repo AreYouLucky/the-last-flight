@@ -8,6 +8,7 @@ import { FIRST_KIT } from '../src/flight/equipment.ts';
 import { Flight, type Happening } from '../src/flight/flight.ts';
 import { isPower } from '../src/flight/pickups.ts';
 import { Portals, REALMS, type Realm, type Twist, isRisky } from '../src/flight/portals.ts';
+import { doorColor } from '../src/world/portal.ts';
 import { behind } from '../src/flight/realms.ts';
 import { everyKit, seeded } from './pilot.ts';
 import { DOORS, steer, through } from './doors.ts';
@@ -211,13 +212,32 @@ test('two portals open at once, one safe and one risky, and the way leads betwee
     }
   }
   assert.ok(twists.glitch > 10 && twists.glitch < 100, 'very rare');
-  for (const twist of ['red', 'mirror', 'upside', 'time']) assert.ok(twists[twist] > 240, twist);
+  for (const twist of ['red', 'upside', 'time']) assert.ok(twists[twist] > 240, twist);
   assert.ok(twists.gold > 300 && twists.plain > 600);
   const flight = new Flight(FIRST_KIT, seeded(4));
   while (!flight.pickups.some(({ kind }) => kind === 'portal')) { flight.hearts = 3; flight.step(1 / 60, autopilot(flight)); }
   const [left, right] = flight.pickups.filter(({ kind }) => kind === 'portal');
   assert.equal(left.at, right.at);
   assert.ok(right.x - left.x > 8 && left.x > -11 && right.x < 11);
+});
+
+test('nothing says where a portal leads: not the announcement, and not its colour', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const flight = new Flight(FIRST_KIT, seeded(seed));
+    const note = through(flight).find(({ kind }) => kind === 'portal')!.note;
+    assert.equal(note, 'Left or right?');
+  }
+  const colors = new Map<string, Set<number>>();
+  for (let seed = 1; seed <= 40; seed++) {
+    const portals = new Portals(seed);
+    for (let i = 0; i < 20; i++) {
+      const pair = portals.open();
+      const shown = pair.map((_, place) => doorColor(pair[0], place));
+      assert.notEqual(shown[0], shown[1]);
+      for (const [place, portal] of pair.entries()) for (const what of [portal.realm, portal.twist ?? 'plain']) colors.set(what, (colors.get(what) ?? new Set()).add(shown[place]));
+    }
+  }
+  for (const [what, seen] of colors) assert.ok(seen.size >= 6, `${what}: ${seen.size} colours`);
 });
 
 test('three portals without a hit make everything count three times, until he is hit', () => {
@@ -236,14 +256,13 @@ test('three portals without a hit make everything count three times, until he is
   flight.safe = 0;
   flight.shell = false;
   flight.sides = [];
-  flight.powers.boots = 0;
   flight.obstacles.unshift({ at: flight.at, path: { x: 0, y: 8 }, bars: [{ look: 'rock', ax: flight.x, ay: -2, bx: flight.x, by: 20, r: 1 }], flyers: [], strikes: 0, goblins: [], pickups: [] });
   flight.step(1 / 60, { x: 0, y: 0 });
   assert.equal(flight.hearts, 2);
   assert.equal(flight.worth, 1);
 });
 
-test('gold is all coins, the mirror flips and pays double, and upside down he falls up', () => {
+test('gold is all coins, and upside down he falls up', () => {
   const at = (realm: Realm, twist: Twist) => {
     const flight = new Flight(FIRST_KIT, seeded(5));
     while (flight.at < 300) { flight.hearts = 3; flight.step(1 / 60, autopilot(flight)); }
@@ -256,9 +275,9 @@ test('gold is all coins, the mirror flips and pays double, and upside down he fa
   while (gold.warp) gold.step(1 / 60, autopilot(gold));
   assert.ok(gold.coins > coins + 20, `${gold.coins - coins} coins`);
 
-  const mirror = at('machine', 'mirror');
-  assert.ok(mirror.flipped);
-  assert.equal(mirror.worth, 2);
+  const upsideDown = at('machine', 'upside');
+  assert.ok(!upsideDown.flipped, 'left stays left');
+  assert.equal(upsideDown.worth, 1);
 
   const upside = at('fiesta', 'upside');
   const { y } = upside;

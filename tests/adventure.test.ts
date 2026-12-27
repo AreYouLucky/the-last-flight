@@ -175,7 +175,7 @@ test('coins buy looks once, and only if there are enough', () => {
 
 test('looks cost more and more, and the dearest take long to save for', () => {
   for (const part of PARTS) {
-    const prices = WARES[part].map(({ price }) => price);
+    const prices = WARES[part].filter(({ gift }) => !gift).map(({ price }) => price);
     assert.deepEqual(prices, [...prices].sort((a, b) => a - b));
     assert.ok(prices[1] >= 300 && prices.at(-1)! >= 10_000);
     assert.equal(new Set(WARES[part].map(({ id }) => id)).size, WARES[part].length);

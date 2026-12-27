@@ -12,13 +12,13 @@ export const REALM_NAMES: Record<Realm, string> = {
 };
 
 /** What is special about a portal. Without a twist it leads to a world as it is. */
-export const TWISTS = ['gold', 'red', 'mirror', 'upside', 'time', 'glitch'] as const;
+export const TWISTS = ['gold', 'red', 'upside', 'time', 'glitch'] as const;
 export type Twist = (typeof TWISTS)[number];
 /** The risky ones that take turns. The glitch is very rare. */
-const RISKS = ['red', 'mirror', 'upside', 'time'] as const;
+const RISKS = ['red', 'upside', 'time'] as const;
 
 export const TWIST_NAMES: Record<Twist, string> = {
-  gold: 'Coin rush', red: 'Ambush', mirror: 'Mirror', upside: 'Upside down', time: 'Time loop', glitch: 'gl!tch',
+  gold: 'Coin rush', red: 'Ambush', upside: 'Upside down', time: 'Time loop', glitch: 'gl!tch',
 };
 
 /** Where a portal leads. With the same `seed`, the same dangers wait there. */
@@ -29,9 +29,6 @@ export interface Portal {
 }
 
 export const isRisky = ({ twist }: Portal): boolean => twist !== undefined && twist !== 'gold';
-
-/** The hint above a portal, before he flies in. */
-export const hintOf = ({ realm, twist }: Portal): string => (twist ? TWIST_NAMES[twist] : REALM_NAMES[realm]);
 
 const { first, rest, gold, glitch } = TUNING.warp;
 

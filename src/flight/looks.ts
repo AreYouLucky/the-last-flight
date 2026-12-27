@@ -16,6 +16,8 @@ export interface Ware {
   /** Feathers: the light and the darker colour, then those of the pattern. Trails: the colours of the sparks. */
   colors: readonly number[];
   pattern?: Pattern;
+  /** Not for sale: a present for coming back. See visits.ts. */
+  gift?: boolean;
 }
 
 export const WARES: Record<Part, readonly Ware[]> = {
@@ -50,6 +52,8 @@ export const WARES: Record<Part, readonly Ware[]> = {
     { id: 'galaxy', name: 'Galaxy', price: 9_500, colors: [0x3b2a78, 0x271a56, 0xfff2b0], pattern: 'stars' },
     { id: 'rainbow', name: 'Rainbow', price: 12_000, colors: [0xff5f5f, 0xe04848, 0xffd447, 0x58c46a, 0x4f9be8, 0xa06ae8], pattern: 'bands' },
     { id: 'gold', name: 'Golden', price: 15_000, colors: [0xffd447, 0xe0a01c] },
+    // The legendary bird of luck of the Maranao.
+    { id: 'sarimanok', name: 'Sarimanok', price: 0, gift: true, colors: [0xd8203c, 0xa3142e, 0xffc12e, 0x0fa88c, 0x5b2fa8], pattern: 'bands' },
   ],
   trail: [
     { id: 'classic', name: 'Classic', price: 0, colors: [0xff5a4a, 0xffd84d, 0x6fd3d6] },
@@ -97,7 +101,8 @@ export class Wardrobe {
   }
 
   has(part: Part, id: string): boolean {
-    return wareIn(part, id).price === 0 || this.owned.has(nameOf(part, id));
+    const { price, gift } = wareIn(part, id);
+    return (price === 0 && !gift) || this.owned.has(nameOf(part, id));
   }
 
   /** Puts it on, if it is his. */
@@ -106,10 +111,15 @@ export class Wardrobe {
     if (this.has(part, ware.id)) this.looks[part] = ware.id;
   }
 
+  /** It is his now, for nothing. */
+  give(part: Part, id: string): void {
+    this.owned.add(nameOf(part, wareIn(part, id).id));
+  }
+
   /** Pays for it and puts it on. False if he already has it, or can't afford it. */
   buy(part: Part, id: string): boolean {
     const ware = wareIn(part, id);
-    if (this.has(part, ware.id) || ware.price > this.coins) return false;
+    if (this.has(part, ware.id) || ware.gift || ware.price > this.coins) return false;
     this.coins -= ware.price;
     this.owned.add(nameOf(part, ware.id));
     this.looks[part] = ware.id;

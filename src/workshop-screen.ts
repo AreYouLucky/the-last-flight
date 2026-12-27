@@ -121,7 +121,7 @@ export class WorkshopScreen {
     const missing = (cost ?? 0) - coins;
     const text = find('#details-text');
     text.replaceChildren(make('strong', '', chosen.name), chosen.about);
-    if (chosen.found && level === 0) text.append(make('em', '', 'Win it behind a red portal.'));
+    if (chosen.found && level === 0) text.append(make('em', '', 'Win it in an ambush behind a portal.'));
     else if (missing > 0) text.append(make('em', 'missing', `${missing.toLocaleString('en')} more ${missing === 1 ? 'coin' : 'coins'} needed`));
     else if (cost !== null) text.append(make('em', '', level === 0 ? `+${chosen.hearts} ${chosen.hearts === 1 ? 'heart' : 'hearts'}` : `Next: ${chosen.upgrade[0].toLowerCase()}${chosen.upgrade.slice(1)}`));
 

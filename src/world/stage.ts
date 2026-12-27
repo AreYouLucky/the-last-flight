@@ -21,6 +21,7 @@ import { QUALITIES, Quality, firstLevel } from './quality.ts';
 import { POWER_COLORS, Pickups, swordShape } from './pickups.ts';
 import { type Journey, PortalView } from './portal.ts';
 import { RealmScenery, airOf } from './realms.ts';
+import { Rush } from './rush.ts';
 import { Scenery, groundHeight } from './scenery.ts';
 import { PALETTE, ball, bend, box, cone, damp, piece, rod, sheet, solid } from './shapes.ts';
 import { WeatherView } from './weather.ts';
@@ -167,6 +168,7 @@ export class Stage {
   private readonly glow = new THREE.PointLight(0xffd9a0, 0, 75, 1.1);
   private readonly streaks: THREE.InstancedMesh;
   private readonly streakSpots: THREE.Vector3[] = [];
+  private readonly rush = new Rush();
   private time = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -190,7 +192,7 @@ export class Stage {
     for (let i = 0; i < STREAKS; i++) this.streakSpots.push(new THREE.Vector3(0, 0, 100));
 
     this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group, this.gadgets.group, this.gates.group, this.beings.group, this.portals.group, this.rival.root, this.realms.group,
-      this.wave, this.sword, this.cut, this.bubble, ...this.rings, ...this.auras, this.glow, this.flock.group, this.streaks, this.weather.group);
+      this.wave, this.sword, this.cut, this.bubble, ...this.rings, ...this.auras, this.glow, this.flock.group, this.streaks, this.rush.mesh, this.weather.group);
     this.scene.add(
       this.outdoors, this.workshop.group, this.chicken.root, ...this.clones.map(({ root }) => root), this.particles.mesh,
       this.sun, this.sun.target, this.daylight,
@@ -463,6 +465,7 @@ export class Stage {
       this.meadow.visible = this.at < 60 && !realm;
       this.flock.update(this.time);
       this.blow(dt, wind);
+      this.rush.update(dt, wind, this.camera.aspect, CALM.matches);
       this.sun.target.position.copy(this.chicken.root.position);
       this.sun.position.copy(this.chicken.root.position).add(SUN_OFFSET);
     }

@@ -221,7 +221,7 @@ test('every fight ends, pays, and is over before the next begins', () => {
       if (won.length > 0) {
         assert.equal(won.length, 1);
         assert.equal(flight.beaten, fighting);
-        // An ambush behind a red portal is shorter, and leaves a rare part.
+        // An ambush behind a portal is shorter, and leaves a rare part.
         assert.ok((won[0].points ?? 0) >= TUNING.points.boss[fighting!] * (flight.warp ? 0.6 : 1));
         beaten.add(fighting!);
         fighting = null;

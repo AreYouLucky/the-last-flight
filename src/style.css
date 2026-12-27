@@ -64,6 +64,8 @@ section {
 [data-screen='more'] #more,
 [data-screen='profile'] #profile,
 [data-screen='pages'] #pages,
+[data-screen='guide'] #guide,
+[data-screen='gift'] #gift,
 [data-screen='race'] #race,
 [data-screen='paused'] #paused,
 [data-screen='ending'] #story,
@@ -325,6 +327,112 @@ button:focus-visible {
   width: 240px;
 }
 
+/* A gift for coming back. It is only there until he takes it. */
+#to-gift {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 18px 6px 14px;
+  border-radius: 999px;
+  background: #2f7a4d;
+  font-size: 18px;
+}
+
+#to-gift:hover {
+  background: #38905b;
+}
+
+#to-gift svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: #ffd766;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#gift .panel {
+  max-width: 460px;
+}
+
+#gift-days {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#gift-days li {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2px;
+  min-height: 64px;
+  border-radius: 12px;
+  background: rgb(255 244 220 / 0.12);
+  font-size: 15px;
+}
+
+#gift-days li:last-child {
+  grid-column: span 2;
+  grid-template-columns: auto auto;
+  place-content: center;
+  align-items: center;
+  gap: 10px;
+}
+
+#gift-days [data-state='had'] {
+  opacity: 0.5;
+}
+
+#gift-days [data-state='today'] {
+  background: var(--brass);
+  color: var(--bark);
+  animation: appear 0.3s ease-out;
+}
+
+#gift-days .prize {
+  width: 58px;
+  height: 58px;
+  background: center / contain no-repeat;
+}
+
+#gift-note {
+  text-align: center;
+}
+
+/* On a phone held sideways the week is one row. */
+@media (max-height: 460px) {
+  #gift .panel {
+    gap: 9px;
+    max-width: 600px;
+    padding-block: 12px;
+  }
+
+  #gift-days {
+    grid-template-columns: repeat(6, 1fr) 1.7fr;
+    gap: 5px;
+  }
+
+  #gift-days li:last-child {
+    grid-column: auto;
+    gap: 4px;
+  }
+
+  #gift-days .prize {
+    width: 46px;
+    height: 46px;
+  }
+}
+
+#gift-wear {
+  background: #2f7a4d;
+}
+
 /* Fly, and the daily flight next to it. */
 .modes {
   display: grid;
@@ -525,7 +633,7 @@ button:focus-visible {
 #power[data-kind='corn'] { --power: #5f7a10; }
 #power[data-kind='lantern'] { --power: #7a5230; }
 #power:is([data-kind='bomb'], [data-kind='rocket'], [data-kind='chili'], [data-kind='tilaok']) { --power: #b8321a; }
-#power:is([data-kind='boomerang'], [data-kind='boots']) { --power: #14795f; }
+#power[data-kind='boomerang'] { --power: #14795f; }
 #power:is([data-kind='eggshell'], [data-kind='decoy'], [data-kind='hook']) { --power: #7a5230; }
 #power:is([data-kind='hatch'], [data-kind='fiesta']) { --power: #b02a86; }
 #power[data-kind='egg'] { --power: #946000; }
@@ -622,6 +730,11 @@ button:focus-visible {
   font-size: 16px;
   line-height: 1.25;
   animation: gain 5.5s ease-out both;
+}
+
+/* In the lesson: until he presses the button. */
+#hint[data-stays] {
+  animation: appear 0.25s ease-out;
 }
 
 .goals {
@@ -1217,6 +1330,25 @@ button:focus-visible {
   background: var(--brass);
 }
 
+/* This is the one to press. */
+#fire[data-press][data-state='ready'] {
+  animation: press 0.8s ease-in-out infinite;
+}
+
+@keyframes press {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 244 220 / 0.95);
+  }
+
+  50% {
+    transform: scale(1.12);
+  }
+
+  100% {
+    box-shadow: 0 0 0 26px rgb(255 244 220 / 0);
+  }
+}
+
 #fire[data-state='burning'] {
   background: var(--cream);
 }
@@ -1273,6 +1405,11 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #fire[data-press][data-state='ready'] {
+    outline: 4px solid var(--cream);
+    animation: none;
+  }
+
   #caption,
   #over,
   #death {
@@ -1654,6 +1791,8 @@ button:focus-visible {
 #more,
 #profile,
 #pages,
+#guide,
+#gift,
 #race,
 #paused {
   justify-content: center;
@@ -1664,6 +1803,7 @@ button:focus-visible {
 }
 
 #board .panel,
+#guide .panel,
 #music .panel,
 #steering .panel,
 #missions .panel,
@@ -1675,6 +1815,7 @@ button:focus-visible {
 
 /* The long list stays clear of the buttons in the corner. */
 @media (max-width: 600px) {
+  #guide .panel,
   #music .panel {
     max-height: calc(100% - 120px);
   }
@@ -1704,18 +1845,23 @@ button:focus-visible {
 }
 
 #menu,
-#settings {
+#settings,
+#help {
   display: grid;
   gap: 10px;
 }
 
+#menu .pair button,
 #menu > button:not(.primary),
-#settings > button {
+#settings > button,
+#help > button {
   background: rgb(255 244 220 / 0.14);
 }
 
+#menu .pair button:hover,
 #menu > button:not(.primary):hover,
-#settings > button:hover {
+#settings > button:hover,
+#help > button:hover {
   background: rgb(255 244 220 / 0.24);
 }
 
@@ -1733,6 +1879,8 @@ button:focus-visible {
 #more h2,
 #profile h2,
 #pages h2,
+#guide h2,
+#gift h2,
 #race h2,
 #paused h2 {
   text-align: center;
@@ -1769,6 +1917,43 @@ button:focus-visible {
   margin: 0;
   accent-color: var(--brass);
   cursor: pointer;
+}
+
+/* On or off, instead of more or less. */
+.slider.vibration input {
+  position: relative;
+  justify-self: start;
+  width: 52px;
+  height: 28px;
+  margin: 6px 0;
+  border-radius: 14px;
+  background: rgb(255 244 220 / 0.25);
+  appearance: none;
+}
+
+.slider.vibration input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--cream);
+  transition: translate 0.15s;
+}
+
+.slider.vibration input:checked {
+  background: var(--brass);
+}
+
+.slider.vibration input:checked::after {
+  translate: 24px;
+}
+
+.slider.vibration input:focus-visible {
+  outline: 3px solid var(--cream);
+  outline-offset: 2px;
 }
 
 /* Small phones: everything on the pause screen fits without scrolling. */
@@ -2098,6 +2283,7 @@ button:disabled {
     margin: 0;
   }
 
+  #menu .pair button,
   #menu > button {
     min-height: 44px;
     padding-block: 4px;
@@ -2230,6 +2416,112 @@ button:disabled {
 
 #notebook [data-missing] {
   opacity: 0.45;
+}
+
+/* What each power-up does. Only the list scrolls, so the buttons stay in view. */
+#guide .panel {
+  max-width: 760px;
+}
+
+#paused:has(#help:not([hidden])) .panel {
+  overflow: hidden;
+}
+
+#paused #help {
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+
+.guide {
+  flex: 0 1 auto;
+  min-height: 0;
+  padding: 0 6px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 244 220 / 0.35) transparent;
+}
+
+.guide h3 {
+  margin: 0;
+  font: 400 20px/1.2 'Caprasimo', serif;
+  color: var(--brass);
+}
+
+.guide ul + h3 {
+  margin-top: 18px;
+}
+
+.guide p {
+  margin: 2px 0 8px;
+  font-size: 16px;
+  line-height: 1.25;
+  opacity: 0.85;
+}
+
+.guide ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.guide li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 10px 7px 7px;
+  border-radius: 14px;
+  background: rgb(255 244 220 / 0.09);
+}
+
+.guide i {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgb(255 244 220 / 0.12) center / cover;
+}
+
+.guide strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.guide span {
+  display: block;
+  font-size: 16px;
+  line-height: 1.22;
+}
+
+.guide kbd {
+  padding: 1px 7px 2px;
+  border-radius: 6px;
+  background: var(--cream);
+  color: var(--bark);
+  font: 700 14px/1.25 'Alegreya Sans', sans-serif;
+}
+
+[data-touch] .guide kbd {
+  display: none;
+}
+
+/* Two buttons beside each other in the pause menu. */
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.pair button {
+  min-width: 0;
+  padding-inline: 6px;
 }
 
 /* Once more, or a friend's turn. */

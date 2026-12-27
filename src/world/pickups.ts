@@ -23,7 +23,7 @@ const breeze = bendable(
 export const POWER_COLORS: Record<Power | 'firework' | 'page' | (typeof AILMENTS)[number], number> = {
   gun: 0xff8a1f, page: 0xfff6dc,
   bomb: 0xff9a3c, chili: 0xff2a1a, boomerang: 0x28e0b8, tilaok: 0xff5a3a, eggshell: 0xffd6bd, decoy: 0xd9a566, hatch: 0xff9ad5,
-  boots: 0x9cff3a, hook: 0xb9cbdc, egg: 0xffb300, fiesta: 0xff4fd8, balut: 0xa3b56a, rocket: 0xff4a12, dizzy: 0xa98bd8, heavy: 0x8a8f98,
+  hook: 0xb9cbdc, egg: 0xffb300, fiesta: 0xff4fd8, balut: 0xa3b56a, rocket: 0xff4a12, dizzy: 0xa98bd8, heavy: 0x8a8f98,
   push: 0x2fd4ff, clone: 0xb27bff, rebirth: 0xff6a2b, firework: 0xffcb2e,
   slow: 0x7f95ff, magnet: 0xff5f86, golden: 0xffe45c, tiny: 0x7be86a, corn: 0xd6f04a, sword: 0xd8f4ff, shield: 0x4fa8ff, lantern: 0xfff0c0,
 };
@@ -182,11 +182,6 @@ const EGGS: Record<Power, () => THREE.BufferGeometry> = {
     egg(0xffc4e6), ...[0, 1, 2, 3].map((i) => piece(box(0.06, 0.24, 0.05), 0x8a3a6c, { at: [-0.2 + i * 0.13, 0.28, 0.56], turn: [0, 0, i % 2 ? 0.7 : -0.7] })),
     ...[0, 1, 2].map((i) => piece(new THREE.TorusGeometry(0.72 - i * 0.05, 0.13, 5, 12), i % 2 ? 0xd3a066 : 0xa06a3c, { at: [0, -0.62 + i * 0.16, 0], turn: [Math.PI / 2, 0, i] })),
   ),
-  boots: () => join(...[-0.45, 0.45].flatMap((x) => [
-    piece(box(0.5, 0.72, 0.55), 0x4fae1f, { at: [x, 0.52, -0.08] }), piece(box(0.5, 0.36, 0.95), 0x4fae1f, { at: [x, 0.22, 0.14] }), piece(box(0.56, 0.16, 0.6), CREAM, { at: [x, 0.86, -0.08] }),
-    ...[0, 1, 2].map((i) => piece(new THREE.TorusGeometry(0.24, 0.055, 4, 10), 0xc9d4de, { at: [x, -0.08 - i * 0.24, 0.1], turn: [Math.PI / 2 + 0.25, 0, 0] })),
-    piece(box(0.5, 0.1, 0.8), 0x2f6e14, { at: [x, -0.78, 0.1] }),
-  ])),
   hook: () => join(
     piece(rod(0.09, 0.09, 1.1, 6), 0x9fb0c0, { at: [0, 0.05, 0] }), piece(new THREE.TorusGeometry(0.2, 0.07, 5, 10), 0x9fb0c0, { at: [0, 0.8, 0] }),
     ...[0, 1, 2].map((i) => join(

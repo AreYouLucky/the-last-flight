@@ -203,10 +203,6 @@ export const EFFECTS = {
     powerUp(69, [0, 4, 7, 11, 14, 19], 0.07)(context, out, at);
     bok(context, out, at + 0.62, 2.5, 0.13);
   },
-  boots: (context, out, at) => {
-    powerUp(62, [0, 7, 14, 21])(context, out, at);
-    [0.25, 0.42].forEach((late) => tone(context, out, { at: at + late, length: 0.2, from: 180, to: 620, wave: 'triangle', volume: 0.3 }));
-  },
   hook: (context, out, at) => {
     powerUp(57, [0, 7, 12, 19])(context, out, at);
     clink(context, out, at + 0.25, 0.45, 0.12);
@@ -287,10 +283,6 @@ export const EFFECTS = {
   burn: (context, out, at) => {
     wash(context, out, { at, length: 0.3, filter: 'bandpass', from: 1300, to: 500, volume: 0.36 });
     crackle(context, out, at, 0.2, 4, 0.2);
-  },
-  bounce: (context, out, at) => {
-    tone(context, out, { at, length: 0.3, from: 190, to: 760, wave: 'triangle', volume: 0.36, attack: 0.003 });
-    tone(context, out, { at: at + 0.05, length: 0.2, from: 380, to: 1300, volume: 0.12 });
   },
   cracked: (context, out, at) => {
     crackle(context, out, at, 0.22, 9, 0.5);

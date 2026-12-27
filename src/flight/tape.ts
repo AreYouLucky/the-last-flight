@@ -21,4 +21,6 @@ export interface Plan {
   mode?: Mode;
   /** The course of an earlier flight, to fly it again. */
   tape?: Tape;
+  /** Starts with the lesson, for a player's very first flight. See lesson.ts. */
+  lesson?: boolean;
 }

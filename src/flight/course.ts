@@ -1,6 +1,7 @@
 import { type Stage, TUNING } from '../config.ts';
 import { type Random, columns, spread } from './around.ts';
 import { type Gift, noGifts, offer } from './gifts.ts';
+import { LESSON, lesson } from './lesson.ts';
 import { seeded } from './random.ts';
 import { BOSS_NAMES, type Boss, Bosses, STORM, attackOf, copyOf, lineUp } from './bosses.ts';
 import type { Handling } from './equipment.ts';
@@ -389,9 +390,11 @@ export class Course {
   private lastPower: Power | undefined;
   private lastAt = 0;
   /** How hard it is at each distance. He flies at its speed. */
-  readonly pace = new Pace();
+  readonly pace: Pace;
+  /** What is left of the lesson. It isn't part of the course: it uses no dice, and isn't on the tape. */
+  private readonly lesson: Obstacle[];
 
-  constructor(handling: Handling, random: Random = Math.random, { seed, mode = 'normal', tape }: Plan = {}) {
+  constructor(handling: Handling, random: Random = Math.random, { seed, mode = 'normal', tape, lesson: taught = false }: Plan = {}) {
     this.handling = handling;
     this.seed = seed ?? Math.floor(random() * 2 ** 32);
     this.random = seeded(this.seed);
@@ -400,6 +403,9 @@ export class Course {
     this.taped = tape?.scores.length ?? 0;
     this.bosses = new Bosses(() => this.random());
     this.portals = new Portals(this.seed);
+    this.lesson = taught ? lesson() : [];
+    this.pace = new Pace(taught ? LESSON.metres : 0);
+    if (taught) this.nextAt = this.lesson[0].at;
     if (mode !== 'rush') return;
     this.line = lineUp(this.random);
     this.known = KINDS.length;
@@ -469,6 +475,12 @@ export class Course {
    * weather on the way there, so the way through can always be reached.
    */
   next(score = this.nextAt, trouble: Trouble = CALM): Obstacle {
+    const taught = this.lesson.shift();
+    if (taught) {
+      this.lastAt = LESSON.metres;
+      this.nextAt = this.lesson[0]?.at ?? LESSON.metres + course.firstObstacle;
+      return taught;
+    }
     const at = this.nextAt;
     // Each obstacle has its own dice, so what one player picks up doesn't change the rest of the course.
     this.random = seeded(this.seed + this.made * 7919);

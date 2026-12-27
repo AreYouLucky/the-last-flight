@@ -26,6 +26,9 @@ export interface Race {
   track: Spot[];
 }
 
+/** Powers that are no longer in the game, and what an old link means by them now: the rival copies both in the same way. */
+const RETIRED = new Map<unknown, Power>([['boots', 'hook']]);
+
 /** Seconds between two spots, and how many are kept: more than twenty minutes. */
 const EVERY = 0.4;
 const MOST_SPOTS = 3500;
@@ -48,7 +51,8 @@ export class Recorder {
 
 /** The finished flight as a race, or null if there is nothing to race against. */
 export const raceFrom = (flight: Flight, { track }: Recorder, kit: Kit, name: string): Race | null =>
-  flight.time < SHORTEST || track.length < 2 || flight.points < 1 ? null
+  // Friends don't have to sit through his lesson.
+  flight.lesson || flight.time < SHORTEST || track.length < 2 || flight.points < 1 ? null
     : { name, kit, points: flight.points, metres: flight.metres, seed: flight.seed, tape: flight.tape, track };
 
 export const planOf = ({ seed, tape }: Race): Plan => ({ seed, tape });
@@ -160,7 +164,7 @@ export function unpack(packed: string): Race | null {
     if (input.count() !== VERSION) return null;
     const head = JSON.parse(input.text()) as { name?: unknown; kit?: unknown; kinds?: unknown };
     const name = cleanName(String(head.name));
-    const kinds: unknown[] = Array.isArray(head.kinds) ? head.kinds : [];
+    const kinds: unknown[] = Array.isArray(head.kinds) ? head.kinds.map((kind) => RETIRED.get(kind) ?? kind) : [];
     if (!name || !kinds.every((kind): kind is Power => typeof kind === 'string' && isPower(kind))) return null;
     const [points, metres, seed] = [input.count(5_000_000), input.count(5_000_000), input.count(2 ** 32)];
 

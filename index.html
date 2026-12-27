@@ -20,6 +20,7 @@
       <symbol id="slot-part" viewBox="0 0 24 24"><path d="M7.500 4h9L21 9.500 12 20.500 3 9.500zM3 9.500h18M9 9.500l3 11 3-11L12 4z" /></symbol>
       <symbol id="slot-colours" viewBox="0 0 24 24"><path d="M4 4h13v5H4zM17 6.500h3.500V12H12v3M10.300 15h3.400v6h-3.400z" /></symbol>
       <symbol id="icon-daily" viewBox="0 0 24 24"><path d="M4.500 6h15v14h-15zM4.500 10.500h15M8.500 3.500v4M15.500 3.500v4M12 13v4.500M9.800 15.200h4.400" /></symbol>
+      <symbol id="icon-gift" viewBox="0 0 24 24"><path d="M4 9h16v4H4zM5.500 13v7.500h13V13M12 9v11.500M12 9C9 9 7 7.800 7.500 5.800S11 4.500 12 9c1-4.500 4-5.200 4.500-3.200S15 9 12 9" /></symbol>
       <symbol id="icon-shop" viewBox="0 0 24 24"><path d="M5 8h14l1 12.5H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5" /></symbol>
       <symbol id="icon-board" viewBox="0 0 24 24"><path d="M7 4h10v6a5 5 0 0 1-10 0zM7 5.5H3.5c0 3.5 1.2 5 3.8 5.2M17 5.5h3.5c0 3.5-1.2 5-3.8 5.2M12 15v5M8 20.5h8" /></symbol>
       <symbol id="icon-more" viewBox="0 0 24 24"><path d="M4 6.5h16M4 12h16M4 17.5h16" /></symbol>
@@ -36,6 +37,7 @@
       <section id="title">
         <h1 id="name"></h1>
         <div class="actions">
+          <button id="to-gift" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-gift" /></svg><span id="gift-day"></span></button>
           <div class="modes">
             <button class="fly primary" type="button">Fly</button>
             <button id="to-daily" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-daily" /></svg>Daily flight</button>
@@ -56,6 +58,7 @@
       <section id="more">
         <div class="panel">
           <h2>More</h2>
+          <button id="to-guide" type="button">Power-up guide</button>
           <button class="to-profile" type="button">Profile</button>
           <button class="to-missions" type="button">Missions</button>
           <button id="to-music" type="button">Music</button>
@@ -64,6 +67,30 @@
           <button id="to-ending" type="button" hidden>Watch the ending</button>
           <button id="to-pages" type="button" hidden>His notebook</button>
           <button class="to-title" type="button">Back</button>
+        </div>
+      </section>
+
+      <section id="guide">
+        <div class="panel">
+          <h2>Power-ups</h2>
+          <div class="guide" tabindex="0" role="region" aria-label="What each power-up does"></div>
+          <div class="actions">
+            <button class="fly primary" type="button">Fly</button>
+            <button class="to-more" type="button">Back</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="gift">
+        <div class="panel">
+          <h2 id="gift-title" role="status"></h2>
+          <ol id="gift-days"></ol>
+          <p id="gift-note"></p>
+          <button id="gift-wear" type="button">Wear them</button>
+          <div class="actions">
+            <button class="fly primary" type="button">Fly</button>
+            <button class="to-title" type="button">Back</button>
+          </div>
         </div>
       </section>
 
@@ -163,6 +190,7 @@
           <div class="steerings"></div>
           <p class="steering-note" role="status"></p>
           <label class="slider sensitivity">Sensitivity <input type="range" min="0" step="1" /> <b></b></label>
+          <label class="slider vibration" hidden>Vibration <input type="checkbox" role="switch" /> <b></b></label>
           <div class="actions">
             <button class="fly primary" type="button">Fly</button>
             <button class="to-more" type="button">Back</button>
@@ -176,7 +204,10 @@
           <div id="menu">
             <ul class="goals"></ul>
             <button id="resume" class="primary" type="button">Resume</button>
-            <button id="to-settings" type="button">Settings</button>
+            <div class="pair">
+              <button id="to-settings" type="button">Settings</button>
+              <button id="to-help" type="button">Power-ups</button>
+            </div>
             <label class="slider">Volume <input type="range" min="0" max="10" step="1" data-volume="all" /> <b></b></label>
             <button id="menu-full" type="button" hidden>Full screen</button>
             <button id="stop" type="button">Stop here</button>
@@ -187,7 +218,12 @@
             <label class="slider sensitivity">Sensitivity <input type="range" min="0" step="1" /> <b></b></label>
             <label class="slider">Music <input type="range" min="0" max="10" step="1" data-volume="music" /> <b></b></label>
             <label class="slider">Effects <input type="range" min="0" max="10" step="1" data-volume="effects" /> <b></b></label>
+            <label class="slider vibration" hidden>Vibration <input type="checkbox" role="switch" /> <b></b></label>
             <button id="settings-back" type="button">Back</button>
+          </div>
+          <div id="help" hidden>
+            <div class="guide" tabindex="0" role="region" aria-label="What each power-up does"></div>
+            <button id="help-back" type="button">Back</button>
           </div>
         </div>
       </section>

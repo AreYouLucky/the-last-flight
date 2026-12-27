@@ -80,10 +80,12 @@ interface Stretch {
 export class Weather {
   private readonly random: () => number;
   private readonly stretches: Stretch[] = [{ from: 0, sky: 'clear', side: 1 }];
-  private end = FIRST_CHANGE;
+  private end: number;
 
-  constructor(random: () => number = Math.random) {
+  /** It stays clear until `calm`, and a little longer. */
+  constructor(random: () => number = Math.random, calm = 0) {
     this.random = random;
+    this.end = calm + FIRST_CHANGE;
   }
 
   at(flown: number, handling: Handling): Conditions {

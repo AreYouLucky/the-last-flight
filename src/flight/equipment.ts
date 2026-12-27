@@ -33,7 +33,7 @@ export interface Item {
   price?: number;
   hearts?: number;
   dearer?: number;
-  /** Can't be bought: only found behind a red portal. */
+  /** Can't be bought: only found in an ambush behind a portal. */
   found?: true;
 }
 
@@ -111,7 +111,7 @@ export const EQUIPMENT: Record<Slot, readonly Item[]> = {
     },
   ],
   part: [
-    { id: 'plain', name: 'No rare part', about: 'Beat an ambush behind a red portal to find one.', effects: {}, upgrade: '' },
+    { id: 'plain', name: 'No rare part', about: 'Beat an ambush behind a portal to find one.', effects: {}, upgrade: '' },
     { id: 'phoenix', name: 'Phoenix feather', about: 'Climbs faster. Still warm.', effects: { climbSpeed: 1.06 }, upgrade: '', found: true },
     { id: 'rivet', name: 'Storm rivets', about: 'Wind pushes him less.', effects: { wind: 0.8 }, upgrade: '', found: true },
     { id: 'silk', name: 'Moon silk', about: 'Glides longer.', effects: { sink: 0.8 }, upgrade: '', found: true },

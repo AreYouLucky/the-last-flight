@@ -163,21 +163,6 @@ test('he hatches again once in a flight', () => {
   assert.ok(flight.crashed);
 });
 
-test('spring boots bounce off heads, for more each time', () => {
-  const flight = openAir();
-  flight.hearts = 1;
-  flight.grant('boots');
-  const points: number[] = [];
-  for (let i = 0; i < 3; i++) {
-    flight.y = 8;
-    flight.vy = 0;
-    block(flight, 3, [bird(flight.x, flight.y - 0.8)]);
-    points.push(...fly(flight, 0.6).filter(({ kind }) => kind === 'bounce').map((news) => news.points));
-  }
-  assert.deepEqual(points, [1, 2, 3].map((times) => times * TUNING.boots.points));
-  assert.ok(!flight.crashed);
-});
-
 test('the rocket has to be let go in time', () => {
   const [brave, greedy] = [openAir(), openAir()];
   for (const flight of [brave, greedy]) {
