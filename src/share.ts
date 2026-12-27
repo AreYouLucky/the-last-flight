@@ -5,8 +5,10 @@ export interface Death {
   /** What it says under the picture. */
   cause: string;
   joke: string;
-  points: number;
-  daily: boolean;
+  /** What he achieved, such as "1,200 points". */
+  score: string;
+  /** Where to try it: the game, or a race against this flight. */
+  link?: string;
 }
 
 const [WIDE, HIGH] = [1080, 1350];
@@ -24,7 +26,7 @@ function lines(c: CanvasRenderingContext2D, text: string, most: number): string[
 }
 
 /** A picture to post: the snapshot, the joke, the points and a challenge. */
-export function draw({ picture, cause, joke, points, daily }: Death): HTMLCanvasElement {
+export function draw({ picture, cause, joke, score }: Death): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = WIDE;
   canvas.height = HIGH;
@@ -72,7 +74,7 @@ export function draw({ picture, cause, joke, points, daily }: Death): HTMLCanvas
     c.fillStyle = color;
     c.fillText(text, WIDE / 2, y, WIDE - 80);
   };
-  loud(`${points.toLocaleString('en')} points${daily ? ' today' : ''}`, 1092, 104, BRASS);
+  loud(score, 1092, 104, BRASS);
   loud('Can you beat me?', 1194, 72, CREAM);
   c.fillStyle = BARK;
   c.fillRect(0, 1250, WIDE, 100);
@@ -87,7 +89,7 @@ export async function share(death: Death): Promise<string> {
   const blob = await new Promise<Blob | null>((done) => draw(death).toBlob(done, 'image/jpeg', 0.9));
   if (!blob) return 'No picture';
   const file = new File([blob], 'the-last-flight.jpg', { type: 'image/jpeg' });
-  const text = `${death.points.toLocaleString('en')} points. ${death.cause}. Can you beat me? ${location.origin}/`;
+  const text = `${death.score}. ${death.cause}. Can you beat me? ${death.link ?? `${location.origin}/`}`;
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], text });

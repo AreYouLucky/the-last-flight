@@ -103,7 +103,7 @@ const LEAD = { pull: 14, brake: 2 };
 const BLOWN = 0.2;
 
 /** What it takes to know how to steer him somewhere. */
-type Body = Pick<Flight, 'x' | 'y' | 'vx' | 'vy' | 'gush' | 'handling' | 'conditions'>;
+type Body = Pick<Flight, 'x' | 'y' | 'vx' | 'vy' | 'gush' | 'handling' | 'conditions'> & { flipped?: boolean };
 
 /** A finger anywhere on the screen, which leads him: he moves as far as the finger does, then stays there. */
 export class Follow {
@@ -165,7 +165,7 @@ export class Follow {
     // Without a place to go, it is where he would glide to a stop.
     const { x, y } = this.place ?? { x: body.x + body.vx / settle, y: body.y + body.vy / settle };
     this.place = {
-      x: within(x + this.asked.x, -bounds.side, bounds.side),
+      x: within(x + (body.flipped ? -this.asked.x : this.asked.x), -bounds.side, bounds.side),
       y: within(y + this.asked.y, bounds.low, bounds.high),
     };
     this.asked = { x: 0, y: 0 };

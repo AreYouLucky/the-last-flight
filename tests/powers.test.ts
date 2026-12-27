@@ -201,7 +201,8 @@ test('the shield protects him for 8 seconds, and costs no hearts or clones', () 
     bars: [{ look: 'log', ax: -12, ay: flight.y, bx: 12, by: flight.y, r: 1 }],
   });
   while (flight.shield > 0) {
-    if (flight.obstacles.length === 0) flight.obstacles.push(wall());
+    // None in the last moment: a wall just when the shield ends may hurt him.
+    if (flight.obstacles.length === 0 && seconds < 7.8) flight.obstacles.push(wall());
     flight.step(1 / 60, STILL);
     smashed += flight.news().filter(({ kind }) => kind === 'smash').length;
     seconds += 1 / 60;

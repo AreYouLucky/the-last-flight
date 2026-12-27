@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { type Flyer, type Obstacle, flyerAt, turnAt } from '../flight/course.ts';
+import { DEEP, NO_FIRE, fall } from './fall.ts';
 import type { Realm } from '../flight/portals.ts';
 import { WHEEL } from '../flight/realms.ts';
 import type { Hazards } from './hazards.ts';
+import { artist, bangus, bus, doodle, echo, enforcer, jeepney, knife, kwitis, lechon, pan, paperPlane, pencil, trafficCone, tsinelas, umbrella, vendor } from './locals.ts';
 import { PUSH_SECONDS } from './obstacles.ts';
 import { PALETTE, ball, bendable, box, cone, gear, hash, join, paint, piece, rod, sheet } from './shapes.ts';
 
@@ -226,16 +228,24 @@ function greatWheel(): THREE.BufferGeometry {
   );
 }
 
-type Being = Extract<Flyer['look'], 'ghost' | 'skull' | 'angel' | 'light' | 'asteroid' | 'meteor' | 'saucer' | 'beam' | 'cog' | 'wrench'>;
+type Being = Extract<Flyer['look'], 'ghost' | 'skull' | 'angel' | 'light' | 'asteroid' | 'meteor' | 'saucer' | 'beam' | 'cog' | 'wrench'
+  | 'knife' | 'pan' | 'bangus' | 'umbrella' | 'tsinelas' | 'jeepney' | 'bus' | 'cone' | 'kwitis' | 'lechon' | 'plane' | 'doodle' | 'pencil' | 'echo'>;
 
 const SHAPES: Record<Being, () => THREE.BufferGeometry> = {
   ghost, skull, angel, light, asteroid, meteor, saucer, beam, wrench, cog: looseCog,
+  knife, pan, bangus, umbrella, tsinelas, jeepney, bus, cone: trafficCone, kwitis, lechon, plane: paperPlane, doodle, pencil, echo,
 };
 /** These shine by themselves. */
-const SHINING: Being[] = ['light', 'meteor', 'beam'];
+const SHINING: Being[] = ['light', 'meteor', 'beam', 'kwitis', 'echo'];
 /** These point the way they fly. */
-const POINTED: Being[] = ['light', 'meteor', 'beam'];
-const THROWERS: Record<Realm, () => THREE.BufferGeometry> = { underworld: demon, olympus: archer, space: saucer, machine: worker };
+const POINTED: Being[] = ['light', 'meteor', 'beam', 'kwitis', 'pencil'];
+/** These tumble through the air. */
+const TUMBLING: Being[] = ['wrench', 'tsinelas', 'cone'];
+/** Nobody throws these. They come by themselves. */
+const ALONE: Being[] = ['meteor', 'knife', 'kwitis', 'echo'];
+const THROWERS: Partial<Record<Realm, () => THREE.BufferGeometry>> = { underworld: demon, olympus: archer, space: saucer, machine: worker, palengke: vendor, edsa: enforcer, nest: artist };
+/** These throwers stand on something. The others float. */
+const STANDING: Realm[] = ['machine', 'palengke', 'edsa'];
 
 export const isBeing = (look: Flyer['look']): look is Being => look in SHAPES;
 
@@ -246,32 +256,32 @@ const MOST = 60;
 /** Draws who lives in the other worlds, and what they throw. */
 export class Beings {
   readonly group = new THREE.Group();
-  private readonly meshes: Record<Being, THREE.InstancedMesh>;
-  private readonly throwers: Record<Realm, THREE.InstancedMesh>;
-  private readonly wheels: THREE.InstancedMesh;
+  /** Each kind is made when it first turns up. */
+  private readonly meshes = new Map<string, THREE.InstancedMesh>();
+  private readonly bright = bendable(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  /** How far the stunned ones of this obstacle have fallen. */
+  private fallen = 0;
 
-  constructor() {
-    const bright = bendable(new THREE.MeshBasicMaterial({ vertexColors: true }));
-    const make = (shape: THREE.BufferGeometry, count: number, material: THREE.Material = paint) => {
-      const mesh = new THREE.InstancedMesh(shape, material, count);
+  private mesh(name: string, shape: () => THREE.BufferGeometry, count: number, material: THREE.Material = paint): THREE.InstancedMesh {
+    let mesh = this.meshes.get(name);
+    if (!mesh) {
+      mesh = new THREE.InstancedMesh(shape(), material, count);
       mesh.frustumCulled = false;
       mesh.count = 0;
       this.group.add(mesh);
-      return mesh;
-    };
-    const beings = Object.entries(SHAPES) as [Being, () => THREE.BufferGeometry][];
-    this.meshes = Object.fromEntries(beings.map(([look, shape]) => [look, make(shape(), MOST, SHINING.includes(look) ? bright : paint)])) as Record<Being, THREE.InstancedMesh>;
-    const throwers = Object.entries(THROWERS) as [Realm, () => THREE.BufferGeometry][];
-    this.throwers = Object.fromEntries(throwers.map(([realm, shape]) => [realm, make(shape(), 24)])) as Record<Realm, THREE.InstancedMesh>;
-    this.wheels = make(greatWheel(), 10);
+      this.meshes.set(name, mesh);
+    }
+    return mesh;
   }
 
   update(obstacles: readonly Obstacle[], at: number, time: number, hazards: Hazards): void {
-    const all = [...Object.values(this.meshes), ...Object.values(this.throwers), this.wheels];
-    for (const mesh of all) mesh.count = 0;
+    for (const mesh of this.meshes.values()) mesh.count = 0;
     for (const obstacle of obstacles) {
       const { realm, path, wheel, pushed = 0 } = obstacle;
-      if (!realm || pushed > PUSH_SECONDS) continue;
+      if ((!realm && !obstacle.boss) || pushed > PUSH_SECONDS) continue;
+      this.fallen = fall(obstacle.stunned);
+      if (this.fallen > DEEP) continue;
+      const fires = this.fallen > 0 ? NO_FIRE : hazards;
       const ahead = obstacle.at - at;
       const away = pushed / PUSH_SECONDS;
       const flung = 1 + 9 * away ** 1.5;
@@ -280,14 +290,17 @@ export class Beings {
         root.position.set(wheel.x, wheel.y - 40 * away ** 2, -ahead);
         root.rotation.set(-away * 1.2, 0, wheel.turned + turnAt(obstacle, ahead));
         root.scale.setScalar(1);
-        this.place(this.wheels);
+        this.place(this.mesh('wheel', greatWheel, 10));
       }
-      obstacle.goblins.forEach(({ x, y }, i) => {
-        const floats = realm === 'machine' ? 0 : Math.sin(time * 2.4 + i * 2 + obstacle.at) * 0.35;
+      if (realm) obstacle.goblins.forEach(({ x, y }, i) => {
+        const thrower = THROWERS[realm];
+        if (!thrower) return;
+        const stands = STANDING.includes(realm);
+        const floats = stands ? 0 : Math.sin(time * 2.4 + i * 2 + obstacle.at) * 0.35;
         root.position.set(x, y + floats, -ahead - BEHIND);
-        root.rotation.set(0, -Math.sign(x) * (realm === 'machine' ? 0.25 : 0.4), Math.sin(time * 5 + i * 2) * 0.06);
+        root.rotation.set(0, -Math.sign(x) * (stands ? 0.25 : 0.4), Math.sin(time * 5 + i * 2) * 0.06);
         root.scale.setScalar(realm === 'space' ? 1.6 : 1.85);
-        this.place(this.throwers[realm]);
+        this.place(this.mesh(realm, thrower, 24));
       });
       obstacle.flyers.forEach((flyer, i) => {
         if (!isBeing(flyer.look)) return;
@@ -297,7 +310,7 @@ export class Beings {
         const next = flyerAt(flyer, ahead - 1);
         const [x, y] = [path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung];
         // What is thrown starts further away, where its thrower is.
-        const deeper = look === 'meteor' ? 0 : BEHIND;
+        const deeper = ALONE.includes(look) || obstacle.boss ? 0 : BEHIND;
         const z = starts > 0 ? -ahead - deeper * Math.min(1, Math.max(0, ahead / starts)) : -ahead;
         root.position.set(x, y, z);
         root.rotation.set(0, 0, 0);
@@ -312,27 +325,43 @@ export class Beings {
           root.scale.setScalar(r * 1.04);
         } else if (look === 'cog') {
           root.rotation.z = time * (i % 2 ? 1.6 : -1.6) + i;
-        } else if (look === 'wrench') {
+        } else if (TUMBLING.includes(look)) {
           root.rotation.set(0.35, 0, time * 11 + seed);
-          root.scale.setScalar(0.85);
+          root.scale.setScalar(look === 'wrench' ? 0.85 : 0.95);
+        } else if (look === 'pan') {
+          root.rotation.set(0, Math.sin(time * 1.7 + seed) * 0.35, Math.sin(time * 2.1 + seed) * 0.5 + (i % 2 ? Math.PI : 0));
+        } else if (look === 'bangus') {
+          // It swings on its hook.
+          root.rotation.set(0, Math.sin(time * 1.3 + seed) * 0.5, (now.x - next.x) * 2);
+        } else if (look === 'umbrella') {
+          root.rotation.set(0.3, time * 1.2 + seed, Math.sin(time * 2 + seed) * 0.2);
+        } else if (look === 'jeepney' || look === 'bus') {
+          // They shake: the road is bad, even up here.
+          root.position.y += Math.sin(time * 19 + seed) * 0.03;
+          root.rotation.set(0, (next.x - now.x) * 2.5, Math.sin(time * 13 + seed) * 0.02);
+        } else if (look === 'plane') {
+          root.rotation.set(0.1, (next.x - now.x) * 2, (now.x - next.x) * 2.5);
+        } else if (look === 'knife') {
+          root.rotation.set(0, Math.sin(time * 9 + seed) * 0.5, Math.sin(time * 7 + seed) * 0.08);
         } else if (look === 'skull') {
           root.rotation.set(Math.sin(time * 6 + seed) * 0.25, Math.sin(time * 3 + seed) * 0.3, 0);
-          hazards.flame(x, y + 0.1, z - 0.35, 1.5, time + i);
-          hazards.flame(x, y + 0.45, z - 1, 1.1, time + i + 2);
+          fires.flame(x, y + 0.1, z - 0.35, 1.5, time + i);
+          fires.flame(x, y + 0.45, z - 1, 1.1, time + i + 2);
         } else {
           // They lean into their turns.
           root.rotation.set(0, 0, (now.x - next.x) * 1.6 + Math.sin(time * 3 + seed) * 0.08);
           if (look === 'saucer') root.scale.setScalar(0.92);
           else root.position.y += Math.sin(time * 7 + seed) * 0.06;
         }
-        this.place(this.meshes[look]);
+        this.place(this.mesh(look, SHAPES[look], MOST, SHINING.includes(look) ? this.bright : paint));
       });
     }
-    for (const mesh of all) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of this.meshes.values()) mesh.instanceMatrix.needsUpdate = true;
   }
 
   private place(mesh: THREE.InstancedMesh): void {
     if (mesh.count >= mesh.instanceMatrix.count) return;
+    root.position.y -= this.fallen;
     root.updateMatrix();
     mesh.setMatrixAt(mesh.count++, root.matrix);
   }

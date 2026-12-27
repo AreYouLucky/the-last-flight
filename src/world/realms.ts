@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { REALMS, type Realm } from '../flight/portals.ts';
+import type { Realm, Twist } from '../flight/portals.ts';
 import { saucer, worker } from './beings.ts';
 import { Falling } from './falling.ts';
 import { PALETTE, ball, bend, bendable, box, cone, gear, hash, join, paint, piece, rod } from './shapes.ts';
+import { type Tile, edsa, fiesta, glitch, kitchen, many, nest, palengke, sideOf } from './worlds.ts';
 
 /** The air and the light of another world. */
 export interface Air {
@@ -25,21 +26,20 @@ export const AIRS: Record<Realm, Air> = {
   olympus: air(0xb9dcf7, 0x8cc4f2, 0x2f7fd6, [70, 290], 1, 1.1, 0xfff8ea, 0xd9dcf0),
   space: air(0x1d1140, 0x2c1658, 0x070414, [90, 330], 0.85, 1.05, 0xd2c8ff, 0x7a4fc0),
   machine: air(0x4a2c1c, 0x4a2c1c, 0x24150f, [28, 175], 0.6, 1.2, 0xffe0b8, 0xb06a3a),
+  kitchen: air(0xf0d6a8, 0xf0d6a8, 0xd9b98a, [45, 215], 0.9, 1.05, 0xfff2dc, 0xd9a878),
+  palengke: air(0xdcc79c, 0xe3d0a2, 0x7fb4cc, [40, 210], 0.9, 1.05, 0xfff0d0, 0xb98a5a),
+  edsa: air(0xe2a274, 0xf4b67e, 0x6d5c96, [50, 250], 0.8, 1.05, 0xffdcb8, 0x9a8070),
+  fiesta: air(0x4a2a70, 0x8a3f80, 0x161040, [85, 310], 0.55, 1.2, 0xffd6f0, 0x8a5ac0),
+  nest: air(0xfaf2dd, 0xfaf2dd, 0xcbe4f7, [65, 250], 0.75, 1.15, 0xffffff, 0xf3e6c8),
+  glitch: air(0x12104a, 0x1c1260, 0x05020f, [55, 270], 0.6, 1.25, 0xd0f0ff, 0xff60d8),
+  // The canyon he knows, on an old photograph.
+  past: air(0xd6b486, 0xdfbe8e, 0x94704c, [45, 220], 0.75, 0.95, 0xffdcaa, 0xb07840),
 };
+/** During a coin rush everything is golden. */
+const GOLDEN = air(0xffd56e, 0xffe08a, 0xf0a42e, [55, 240], 0.95, 1.1, 0xfff0b0, 0xf0b040);
+export const airOf = ({ realm, twist }: { realm: Realm; twist?: Twist }): Air => (twist === 'gold' ? GOLDEN : AIRS[realm]);
 
 type Piece = THREE.BufferGeometry;
-/** One stretch of a world. It repeats itself. `solid` is lit by the light, `bright` shines by itself. */
-interface Tile {
-  length: number;
-  solid: Piece[];
-  bright: Piece[];
-}
-
-/** `many(12, (i, r) => …)`: `r(1)`, `r(2)` and so on are repeatable numbers from 0 to 1. */
-const many = (count: number, seed: number, make: (i: number, r: (n: number) => number) => Piece | Piece[]): Piece[] => (
-  Array.from({ length: count }, (_, i) => make(i, (n) => hash(i * 13 + n, seed))).flat()
-);
-const sideOf = (i: number) => (i % 2 ? 1 : -1);
 
 /** A river of lava between black rocks, under a roof of teeth. */
 function underworld(): Tile {
@@ -203,65 +203,133 @@ function machine(): Tile {
   };
 }
 
-const TILES: Record<Realm, () => Tile> = { underworld, olympus, space, machine };
+/** Another world. The past is no other world. */
+type World = Exclude<Realm, 'past'>;
+const TILES: Record<World, () => Tile> = { underworld, olympus, space, machine, kitchen, palengke, edsa, fiesta, nest, glitch };
 /** This much of each world is behind the camera. */
 const BACK = 24;
 const FRONT = 330;
 
 /** How much the far end of each world bends down. */
-const BENDS: Record<Realm, number> = { underworld: -0.0002, olympus: -0.0003, space: 0, machine: 0 };
+const BENDS: Partial<Record<Realm, number>> = { underworld: -0.0002, olympus: -0.0003, palengke: -0.0001, edsa: -0.00015, fiesta: -0.0003, nest: -0.0003 };
+
+interface Made {
+  root: THREE.Group;
+  tiles: THREE.Group[];
+  length: number;
+  /** What is far away stays where it is. */
+  distant: THREE.Group;
+}
 
 /** The other worlds, one of which is around him while he is behind a portal. */
 export class RealmScenery {
   readonly group = new THREE.Group();
-  private readonly worlds: Record<Realm, { root: THREE.Group; tiles: THREE.Group[]; length: number }>;
-  /** What is far away stays where it is. */
-  private readonly distant: Record<Realm, THREE.Group>;
+  /** Each world is only made when he is about to go there. */
+  private readonly worlds = new Map<World, Made>();
   private readonly gears: THREE.InstancedMesh;
   private readonly ship: THREE.Mesh;
+  /** Fireworks above the town. */
+  private readonly bursts: THREE.Mesh[] = [];
+  private readonly shine = bendable(new THREE.MeshBasicMaterial({ vertexColors: true }));
+  private readonly steady = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
   private readonly embers = new Falling(new THREE.OctahedronGeometry(0.075, 0), 0xffa040, 0.95, 160);
   private readonly dust = new Falling(new THREE.OctahedronGeometry(0.05, 0), 0xffd76a, 0.9, 110);
+  private readonly rising = new Falling(new THREE.OctahedronGeometry(0.07, 0), 0xc8ffb0, 0.9, 120);
 
   constructor() {
-    const shine = bendable(new THREE.MeshBasicMaterial({ vertexColors: true }));
-    const steady = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
-    this.worlds = Object.fromEntries(REALMS.map((realm) => {
-      const { length, solid, bright } = TILES[realm]();
-      const shapes = [[join(...solid), paint], [join(...bright), shine]] as const;
-      const root = new THREE.Group();
-      const tiles = Array.from({ length: Math.ceil((FRONT + BACK) / length) + 1 }, () => {
-        const tile = new THREE.Group();
-        for (const [shape, material] of shapes) {
-          const mesh = new THREE.Mesh(shape, material);
-          mesh.frustumCulled = false;
-          tile.add(mesh);
-        }
-        root.add(tile);
-        return tile;
-      });
-      root.visible = false;
-      this.group.add(root);
-      return [realm, { root, tiles, length }] as const;
-    })) as RealmScenery['worlds'];
+    // The mother ship watches from afar.
+    this.ship = new THREE.Mesh(saucer(), this.steady);
+    this.ship.scale.setScalar(17);
+    this.ship.frustumCulled = false;
+    this.gears = new THREE.InstancedMesh(gear(1, PALETTE.brass, 12), paint, 26);
+    this.gears.frustumCulled = false;
+    this.group.add(this.embers.mesh, this.dust.mesh, this.rising.mesh);
+    this.group.visible = false;
+  }
 
+  knows = (realm: Realm): boolean => realm === 'past' || this.worlds.has(realm);
+
+  /** Makes a world, or finds it if he has been there before. */
+  prepare(realm: Realm): Made | null {
+    if (realm === 'past') return null;
+    const known = this.worlds.get(realm);
+    if (known) return known;
+    const { length, solid, bright } = TILES[realm]();
+    const shapes = [[join(...solid), paint], [join(...bright), this.shine]] as const;
+    const root = new THREE.Group();
+    const tiles = Array.from({ length: Math.ceil((FRONT + BACK) / length) + 1 }, () => {
+      const tile = new THREE.Group();
+      for (const [shape, material] of shapes) {
+        const mesh = new THREE.Mesh(shape, material);
+        mesh.frustumCulled = false;
+        tile.add(mesh);
+      }
+      root.add(tile);
+      return tile;
+    });
+    const distant = new THREE.Group();
+    this.horizon(realm, distant);
+    if (realm === 'machine') root.add(this.gears);
+    root.visible = distant.visible = false;
+    this.group.add(root, distant);
+    const made = { root, tiles, length, distant };
+    this.worlds.set(realm, made);
+    return made;
+  }
+
+  /** What can be seen far away. */
+  private horizon(realm: World, distant: THREE.Group): void {
     const far = (...pieces: Piece[]) => {
-      const mesh = new THREE.Mesh(join(...pieces), steady);
+      const mesh = new THREE.Mesh(join(...pieces), this.steady);
       mesh.frustumCulled = false;
       return mesh;
     };
-    this.distant = Object.fromEntries(REALMS.map((realm) => [realm, new THREE.Group()] as const)) as RealmScenery['distant'];
-    // The lava reaches the horizon.
-    const lava = new THREE.Mesh(new THREE.PlaneGeometry(90, 420).rotateX(-Math.PI / 2).translate(0, -1.5, -180), bendable(new THREE.MeshBasicMaterial({ color: 0xf2521a })));
-    lava.frustumCulled = false;
-    this.distant.underworld.add(lava);
+    if (realm === 'underworld') {
+      // The lava reaches the horizon.
+      const lava = new THREE.Mesh(new THREE.PlaneGeometry(90, 420).rotateX(-Math.PI / 2).translate(0, -1.5, -180), bendable(new THREE.MeshBasicMaterial({ color: 0xf2521a })));
+      lava.frustumCulled = false;
+      distant.add(lava);
+    }
+    if (realm === 'edsa') {
+      // The sun goes down behind the towers.
+      distant.add(far(
+        piece(new THREE.CircleGeometry(42, 40), 0xffe9a0, { at: [30, 48, -396] }), piece(new THREE.RingGeometry(42, 48, 40), 0xffcf88, { at: [30, 48, -397] }),
+        ...many(26, 91, (i, r) => piece(box(12 + r(1) * 12, 40 + r(2) * 60, 4), i % 2 ? 0xa8748a : 0xb98084, { at: [(i - 13) * 19, 10, -388 + (i % 2) * 3] })),
+      ));
+    }
+    if (realm === 'fiesta') {
+      const spark = (color: number, light: number) => far(...Array.from({ length: 26 }, (_, i) => {
+        const [angle, r] = [(i / 13) * Math.PI * 2, i < 13 ? 1 : 0.55];
+        return piece(cone(0.05, 0.42, 3), i < 13 ? color : light, { at: [Math.cos(angle) * r, Math.sin(angle) * r, 0], turn: [0, 0, angle - Math.PI / 2] });
+      }));
+      this.bursts.push(...[[0xff5a7a, 0xffe07a], [0x5ae0ff, 0xffffff], [0xffc83c, 0xff8a2e], [0x9cff6a, 0xf6ffc0], [0xd07aff, 0xffc4f4]].map(([color, light]) => spark(color, light)));
+      distant.add(...this.bursts, far(piece(ball(13, 2), 0xfff4d0, { at: [-105, 118, -370] }), ...many(110, 92, (_, r) => piece(ball(0.5 + r(1) * 0.5, 0), 0xffffff, { at: [(r(2) * 2 - 1) * 300, 30 + r(3) * 190, -385] }))));
+    }
+    if (realm === 'nest') {
+      // The sun always has a face.
+      const INK = 0x4a4a5a;
+      distant.add(far(
+        piece(new THREE.CircleGeometry(27, 26), 0xffd23c, { at: [62, 92, -392] }), piece(new THREE.RingGeometry(27, 29, 26), 0xf59a2e, { at: [62, 92, -391] }),
+        ...Array.from({ length: 14 }, (_, i) => piece(box(3, 16, 0.5), 0xf6b02e, { at: [62 + Math.sin(i * Math.PI / 7) * 42, 92 + Math.cos(i * Math.PI / 7) * 42, -392], turn: [0, 0, -i * Math.PI / 7] })),
+        ...[-9, 9].map((x) => piece(new THREE.CircleGeometry(3, 12), INK, { at: [62 + x, 98, -390] })), piece(new THREE.RingGeometry(11, 13.5, 20, 1, Math.PI, Math.PI), INK, { at: [62, 92, -390] }),
+        ...[0xf2695c, 0xf59a4a, 0xf6d244, 0x6cc36a, 0x58a6e8, 0xb07ad8].map((color, i) => piece(new THREE.RingGeometry(128 - i * 6, 133 - i * 6, 40, 1, 0, Math.PI), color, { at: [-55, 4, -396] })),
+      ));
+    }
+    if (realm === 'glitch') {
+      distant.add(far(...many(9, 93, (i) => {
+        const y = 38 - i * 9;
+        return piece(box(2 * Math.sqrt(Math.max(4, 46 ** 2 - y * y)), 7 - i * 0.55, 1), new THREE.Color(0xffe14a).lerp(new THREE.Color(0xff2fb0), i / 8).getHex(), { at: [i % 4 === 2 ? 7 : 0, 66 + y, -394] });
+      }), ...many(60, 94, (i, r) => piece(box(1.2 + r(1) * 3, 1.2, 1), [0xff3df0, 0x3df5ff, 0xffffff][i % 3], { at: [(r(2) * 2 - 1) * 300, 40 + r(3) * 180, -396] }))));
+    }
     // A sun with rays, right where he is heading.
-    this.distant.olympus.add(far(
+    if (realm === 'olympus') distant.add(far(
       piece(new THREE.CircleGeometry(30, 40), 0xfff8dc, { at: [0, 52, -395] }),
       piece(new THREE.RingGeometry(34, 37, 48), 0xffe9a8, { at: [0, 52, -395] }),
       ...Array.from({ length: 16 }, (_, i) => piece(cone(3.2, i % 2 ? 46 : 28, 3), 0xffedb8, {
         at: [Math.sin(i * Math.PI / 8) * (i % 2 ? 66 : 56), 52 + Math.cos(i * Math.PI / 8) * (i % 2 ? 66 : 56), -396], turn: [0, 0, -i * Math.PI / 8], size: [1, 1, 0.05],
       })),
     ));
+    if (realm !== 'space') return;
     const stars = new THREE.BufferGeometry();
     const spots = Array.from({ length: 1100 }, (_, i) => new THREE.Vector3().setFromSphericalCoords(390, Math.acos(hash(i, 21) * 2 - 1), hash(i, 22) * Math.PI * 2));
     stars.setFromPoints(spots);
@@ -275,43 +343,42 @@ export class RealmScenery {
       // Bands, one above the other.
       piece(new THREE.SphereGeometry(r, 28, 4, 0, Math.PI * 2, (i / colors.length) * Math.PI, Math.PI / colors.length), color, { at: [x, y, z], turn: [0.25, 0, 0.3] })
     ));
-    this.distant.space.add(sky, far(
+    distant.add(sky, this.ship, far(
       ...planet(-120, 88, -330, 44, [0xffc98a, 0xf09a68, 0xffd9a0, 0xd97a5c, 0xf6b27a, 0xc9654f]),
       piece(new THREE.RingGeometry(56, 82, 60, 1), 0xe8c9ff, { at: [-120, 88, -330], turn: [-1.2, 0.35, 0] }),
       piece(new THREE.RingGeometry(66, 69, 60, 1), 0x8a5fc0, { at: [-120, 88.4, -329], turn: [-1.2, 0.35, 0] }),
       ...planet(150, 20, -350, 24, [0x8fe8ff, 0x5cc4f0, 0x7fdcf8, 0x4aa8dc]),
       ...planet(70, 128, -340, 11, [0xe8e2f4, 0xcfc6e2, 0xe0d8f0]),
     ));
-    // The mother ship watches from afar.
-    this.ship = new THREE.Mesh(saucer(), steady);
-    this.ship.scale.setScalar(17);
-    this.ship.frustumCulled = false;
-    this.distant.space.add(this.ship);
-    for (const group of Object.values(this.distant)) {
-      group.visible = false;
-      this.group.add(group);
-    }
-
-    this.gears = new THREE.InstancedMesh(gear(1, PALETTE.brass, 12), paint, 26);
-    this.gears.frustumCulled = false;
-    this.worlds.machine.root.add(this.gears);
-    this.group.add(this.embers.mesh, this.dust.mesh);
-    this.group.visible = false;
   }
 
   /** Shows a world as it is `at` metres from the cliff, or nothing. */
-  update(realm: Realm | null, at: number, time: number, dt: number, speed: number, camera: THREE.Vector3): void {
+  update(realm: Realm | null, at: number, time: number, dt: number, speed: number, camera: THREE.Vector3, twist?: Twist): void {
     this.group.visible = realm !== null;
     if (!realm) return;
-    for (const other of REALMS) this.worlds[other].root.visible = this.distant[other].visible = other === realm;
-    const { tiles, length } = this.worlds[realm];
-    tiles.forEach((tile, i) => { tile.position.z = BACK + (at % length) - i * length; });
-    bend.value.set(0, BENDS[realm]);
-    const { position } = this.distant[realm];
-    if (realm !== 'underworld') position.set(camera.x * 0.9, camera.y * 0.9 - 8, 0);
+    const here = this.prepare(realm);
+    for (const { root, distant } of this.worlds.values()) root.visible = distant.visible = false;
+    if (here) {
+      const { root, tiles, length, distant } = here;
+      root.visible = distant.visible = true;
+      tiles.forEach((tile, i) => { tile.position.z = BACK + (at % length) - i * length; });
+      bend.value.set(0, BENDS[realm] ?? 0);
+      if (realm !== 'underworld') distant.position.set(camera.x * 0.9, camera.y * 0.9 - 8, 0);
+    }
 
     this.embers.update(dt, realm === 'underworld' ? 1 : realm === 'machine' ? 0.3 : 0, wind.set(1, 4.5, speed), camera);
-    this.dust.update(dt, realm === 'olympus' ? 1 : 0, wind.set(0.6, -1.4, speed * 0.7), camera);
+    this.dust.update(dt, realm === 'olympus' || twist === 'gold' ? 1 : realm === 'past' ? 0.5 : 0, wind.set(0.6, -1.4, speed * 0.7), camera);
+    // Where he falls up, so does the dust.
+    this.rising.update(dt, twist === 'upside' ? 1 : 0, wind.set(0, 9, speed * 0.7), camera);
+    if (realm === 'fiesta') {
+      this.bursts.forEach((burst, i) => {
+        const turn = time * 0.55 + i * 0.37;
+        const age = turn % 1;
+        const place = Math.floor(turn) + i * 7;
+        burst.position.set((hash(place, 1) * 2 - 1) * 130, 55 + hash(place, 2) * 60, -340);
+        burst.scale.setScalar(Math.max(0.01, (1 - (1 - age) ** 3) * 32 * (age > 0.8 ? (1 - age) * 5 : 1)));
+      });
+    }
     if (realm === 'space') {
       this.ship.position.set(Math.sin(time * 0.1) * 60 + 40, 74 + Math.sin(time * 0.6) * 4, -300);
       this.ship.rotation.set(0.25, Math.sin(time * 0.4) * 0.3, Math.sin(time * 0.5) * 0.1);

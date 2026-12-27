@@ -1,45 +1,10 @@
 import * as THREE from 'three';
-import { TUNING } from '../config.ts';
 import type { Boss } from '../flight/bosses.ts';
-import type { Obstacle } from '../flight/course.ts';
+import { type Flyer, type Obstacle, flyerAt } from '../flight/course.ts';
+import { AHEAD, Model, type Mood, glowing } from './model.ts';
+import { Airship, King, Queen, Rival, Witch } from './villains.ts';
 import { whale } from './whale.ts';
 import { ball, bendable, box, clamp, cone, damp, hash, join, paint, piece, rod, sheet, smooth, solid } from './shapes.ts';
-
-const { ahead: AHEAD } = TUNING.bosses;
-
-const glowing = (color: number, opacity = 1) => bendable(new THREE.MeshBasicMaterial({
-  color, transparent: opacity < 1, opacity, depthWrite: opacity === 1, side: THREE.DoubleSide,
-}));
-
-/** What a boss is doing. Both run from 0 to 1. */
-interface Mood {
-  /** It is about to attack. */
-  charging: number;
-  /** It has just attacked. */
-  striking: number;
-}
-
-/** How one boss looks and moves. The origin of its body is where its attacks come from. */
-abstract class Model {
-  readonly body = new THREE.Group();
-  /** What stays where it is when the body falls or sinks. */
-  readonly around = new THREE.Group();
-  /** Where it comes from. */
-  readonly enters: readonly [number, number, number] = [0, 26, -AHEAD];
-  /** How far it floats up and down. */
-  readonly bob: number = 0.5;
-  /** Seconds until it is gone, once it is beaten. */
-  readonly leaves: number = 2.2;
-  abstract move(time: number, mood: Mood): void;
-  /** `age` is the time since it was beaten. `from` is where it was then. */
-  abstract leave(age: number, from: THREE.Vector3): void;
-  /** Undoes what `leave` did. */
-  reset(): void {
-    this.body.rotation.set(0, 0, 0);
-    this.body.scale.setScalar(1);
-    this.around.visible = false;
-  }
-}
 
 const wingShape = (skin: number, bone: number) => join(
   piece(sheet([[0.5, 0.2, 0], [4.2, 3.4, -0.6], [8.6, 2.2, -1.2], [7.4, -0.6, -1], [5.4, 0.2, -0.8], [4.2, -1.9, -0.6], [2.4, -0.5, -0.3], [0.7, -1.4, 0]]), skin),
@@ -590,21 +555,32 @@ class Nomads extends Model {
   }
 }
 
+/** What a boss looks like to the course when it comes close itself. */
+const CLOSE: Partial<Record<Boss, Flyer['look']>> = { airship: 'balloon', rival: 'rival' };
+
 /** Moves one boss: it arrives, stays in front of him while it fights, and gets what it deserves. */
 export class BossView {
   readonly root = new THREE.Group();
   private readonly model: Model;
   /** Which of the saucers it is. */
   private readonly number: number;
+  private readonly close: Flyer['look'] | undefined;
+  /** True while it flies past him. */
+  private passing = false;
   private readonly from = new THREE.Vector3();
   private gone = Infinity;
   private fighting = false;
   /** From 1 to 0 after a hit. */
   private hurt = 0;
 
+  private readonly kind: Boss;
+
   constructor(kind: Exclude<Boss, 'eagle'>, number = 0) {
+    this.kind = kind;
     this.number = number;
-    this.model = { dragon: () => new Dragon(), medusa: () => new Medusa(), aliens: () => new Saucer(number), yeti: () => new Yeti(), zeus: () => new Zeus(), poseidon: () => new Poseidon(), nomads: () => new Nomads() }[kind]();
+    this.close = number === 0 ? CLOSE[kind] : undefined;
+    this.model = { dragon: () => new Dragon(), medusa: () => new Medusa(), aliens: () => new Saucer(number), yeti: () => new Yeti(), zeus: () => new Zeus(), poseidon: () => new Poseidon(), nomads: () => new Nomads(),
+      airship: () => new Airship(), king: () => new King(), queen: () => new Queen(), witch: () => new Witch(), rival: () => new Rival(number) }[kind]();
     this.root.add(this.model.body, this.model.around);
     this.root.visible = false;
   }
@@ -632,13 +608,34 @@ export class BossView {
       if (this.gone > model.leaves) this.root.visible = false;
       return;
     }
+    const pass = this.close && obstacles.find((obstacle) => {
+      const ahead = obstacle.at - at;
+      return ahead <= AHEAD && ahead > -12 && obstacle.pushed === undefined && !obstacle.passed && obstacle.flyers.some(({ look }) => look === this.close);
+    });
+    if (pass) {
+      const ahead = pass.at - at;
+      const { x, y } = flyerAt(pass.flyers.find(({ look }) => look === this.close)!, ahead);
+      const near = 1 - clamp(ahead / AHEAD, 0, 1);
+      body.position.set(damp(body.position.x, x, 14, dt), damp(body.position.y, y - model.heart * near, 14, dt), damp(body.position.z, -ahead, 18, dt));
+      model.move(time, { charging: 0, striking: 0.3 });
+      this.passing = true;
+      return;
+    }
+    // Back over his head, to the front.
+    if (this.passing) body.position.set(body.position.x * 0.5, 25, 14);
+    this.passing = false;
+
     // It moves to where its next attack comes from, and is there in time.
-    const mine = obstacles.filter((obstacle) => obstacle.boss && obstacle.at > at);
+    const mine = obstacles.filter((obstacle) => obstacle.boss?.kind === this.kind && obstacle.at > at);
     const next = mine.find((obstacle) => obstacle.at - at > AHEAD) ?? mine[mine.length - 1];
     const last = mine.findLast((obstacle) => obstacle.at - at <= AHEAD);
     const until = next ? next.at - at - AHEAD : Infinity;
     // Just after an attack it stays where that came from.
-    const spot = (last && last.at - at > AHEAD - 8 ? last : next)?.boss?.from[this.number] ?? { x: 0, y: 12 };
+    const places = (last && last.at - at > AHEAD - 8 ? last : next)?.boss?.from;
+    const spot = places?.[this.number] ?? { x: 0, y: 12 };
+    model.aim(places ?? [], last && last.at - at > AHEAD - 8 ? 1 : clamp(1 - (until - 4) / 26, 0, 1));
+    // A copy that isn't there.
+    if (this.kind === 'rival' && this.number > 0) body.scale.setScalar(damp(body.scale.x, places?.[this.number] ? 1 : 0.001, 8, dt));
     body.position.set(
       damp(body.position.x, spot.x, 7, dt),
       damp(body.position.y, spot.y + Math.sin(time * 1.7 + this.number * 2) * model.bob * clamp((until - 6) / 15, 0, 1), 7, dt),
@@ -648,6 +645,22 @@ export class BossView {
       charging: until > 0 ? clamp(1 - until / 26, 0, 1) : 0,
       striking: last ? clamp(1 - (AHEAD - (last.at - at)) / 20, 0, 1) : 0,
     });
+  }
+
+  /** The boss itself, without what is around it. */
+  get figure(): THREE.Object3D {
+    return this.model.body;
+  }
+
+  /** Stands still, for its picture. */
+  pose(): void {
+    this.model.reset();
+    this.model.move(0.4, { charging: 0, striking: 0 });
+  }
+
+  /** Where it is. */
+  get place(): THREE.Vector3 {
+    return this.model.body.position;
   }
 
   flinch(): void {

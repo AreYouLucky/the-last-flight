@@ -4,13 +4,21 @@ import type { Bar, Flyer, Obstacle } from './course.ts';
 export type Cause =
   | 'rock' | 'log' | 'branch' | 'fire' | 'lightning' | 'bird' | 'bat' | 'piranha' | 'arrow'
   | 'eagle' | 'dragon' | 'medusa' | 'ufo' | 'yeti' | 'zeus' | 'geyser' | 'whale' | 'net'
-  | 'ghost' | 'demon' | 'lava' | 'angel' | 'column' | 'meteor' | 'cog' | 'piston' | 'wrench';
+  | 'ghost' | 'demon' | 'lava' | 'angel' | 'column' | 'meteor' | 'cog' | 'piston' | 'wrench'
+  | 'bomb' | 'king' | 'hex' | 'rival'
+  | 'knife' | 'pan' | 'steam' | 'market' | 'tsinelas' | 'traffic' | 'lechon' | 'kwitis' | 'string' | 'drawing' | 'echo'
+  // This one was his own idea.
+  | 'rocket';
 
 const CAUSES: Record<Bar['look'] | Flyer['look'], Cause> = {
   rock: 'rock', log: 'log', branch: 'branch', bolt: 'lightning', ray: 'ufo', geyser: 'geyser',
   bird: 'bird', bat: 'bat', blaze: 'fire', piranha: 'piranha', arrow: 'arrow', feather: 'eagle', eagle: 'eagle',
   fireball: 'dragon', snake: 'medusa', laser: 'ufo', yetimite: 'yeti', spark: 'zeus', whale: 'whale', net: 'net',
   fang: 'rock', lava: 'lava', ghost: 'ghost', skull: 'demon', column: 'column', angel: 'angel', light: 'angel',
+  bomb: 'bomb', balloon: 'bomb', king: 'king', hex: 'hex', blade: 'rival', rival: 'rival',
+  spoon: 'log', steam: 'steam', knife: 'knife', pan: 'pan', stall: 'market', bangus: 'market', umbrella: 'market', tsinelas: 'tsinelas',
+  concrete: 'traffic', jeepney: 'traffic', bus: 'traffic', cone: 'traffic', string: 'string', bamboo: 'log', kwitis: 'kwitis', lechon: 'lechon',
+  crayon: 'drawing', plane: 'drawing', doodle: 'drawing', pencil: 'drawing', echo: 'echo',
   asteroid: 'meteor', meteor: 'meteor', saucer: 'ufo', beam: 'ufo', wheel: 'cog', cog: 'cog', piston: 'piston', wrench: 'wrench',
 };
 
@@ -18,6 +26,7 @@ const CAUSES: Record<Bar['look'] | Flyer['look'], Cause> = {
 export function causeOf(part: Bar | Flyer, { boss }: Obstacle): Cause {
   if (part.look === 'log' && 'burning' in part && part.burning) return 'fire';
   if (part.look === 'bolt' && boss?.kind === 'zeus') return 'zeus';
+  if (boss?.kind === 'rival') return 'rival';
   return CAUSES[part.look];
 }
 
@@ -55,6 +64,22 @@ export const REPORTS: Record<Cause, Report> = {
   meteor: { name: 'a space rock', jokes: ['Same as the dinosaurs. Good company.', 'One small step. One big rock.', 'In space, no one can hear you cluck.'] },
   cog: { name: 'a cogwheel', jokes: ['He was just a cog in the machine.', 'Something in there needs plucking.', 'Out of order. Chicken in the gears.'] },
   piston: { name: 'a piston', jokes: ['Pressed for time. And pressed.', 'Now he fits under the door.', 'One flat chicken, factory fresh.'] },
+  bomb: { name: 'a goblin bomb', jokes: ['Special delivery. No signature needed.', 'He was the bomb. Briefly.', 'Goblins 1, airspace rules 0.'] },
+  king: { name: 'the Piranha King', jokes: ['The king has dined. Burp.', 'A royal snack, with feathers.', 'He saw the shadow. He liked the shade.'] },
+  hex: { name: 'the Warp Witch', jokes: ['He left through three doors at once.', 'Return to sender. He was the sender.', 'His beak is still in another world.'] },
+  rival: { name: 'his rival', jokes: ['Beaten with his own ideas.', 'He should have asked for a patent.', 'Copy, paste, delete.'] },
+  knife: { name: 'a kitchen knife', jokes: ['Cut into twelve pieces. Family size.', 'Chop chop. That was the sound.', 'The cook says thanks for coming in.'] },
+  pan: { name: 'a frying pan', jokes: ['Out of the fire, into the pan.', 'Bong. Dinner is ready.', 'Non-stick, they said. He stuck.'] },
+  steam: { name: 'hot steam', jokes: ['Steamed. The healthy option.', 'Dim sum. Then dimmer.', 'A free sauna, and no way out.'] },
+  market: { name: 'the palengke', jokes: ['Fresh today. Very fresh.', 'Someone asked for a discount on him.', 'He came to look. He was bought.'] },
+  tsinelas: { name: 'a flying tsinelas', jokes: ['Nobody escapes the tsinelas.', 'Thrown with love. And perfect aim.', 'His mother would be proud of that throw.'] },
+  traffic: { name: 'EDSA traffic', jokes: ['Para po! Too late.', 'Two hours late, and then this.', 'He should have taken the MRT.'] },
+  lechon: { name: 'a lechon balloon', jokes: ['Beaten by the main dish.', 'The pig is fine. The pig is air.', 'There can only be one star of the fiesta.'] },
+  kwitis: { name: 'a fiesta rocket', jokes: ['Happy new year! Not for him.', 'He was the grand finale.', 'Ooooh, said the crowd. Ouch, said he.'] },
+  string: { name: 'a string of flags', jokes: ['Tangled up in the party.', 'Now he is part of the decoration.', 'He always wanted to be the main act.'] },
+  drawing: { name: 'his own drawing', jokes: ['He should have drawn a door.', 'Out of the lines. Again.', 'Everyone is a critic. Even the art.'] },
+  echo: { name: 'himself', jokes: ['His own worst enemy. Literally.', 'He met himself. It went badly.', 'Both of them say the other one started it.'] },
+  rocket: { name: 'his own rocket', jokes: ['He held on. That was the whole problem.', 'Rocket science. Failed the test.', 'Boom, said the rocket. Bok, said he.'] },
   wrench: { name: 'a flying wrench', jokes: ['The union does not allow chickens.', 'He needed fixing. They threw the tool.', 'A few screws loose. And one wrench.'] },
 };
 

@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 import './style.css';
-import { BoardScreen } from './board-screen.ts';
-import { STANDING_HEIGHT, TUNING } from './config.ts';
+import { type BoardKind, BoardScreen } from './board-screen.ts';
+import { boardConnected, cleanName, makeChallenge, openChallenge } from './board.ts';
+import { GAME_TITLE, STANDING_HEIGHT, TUNING } from './config.ts';
 import { dailyFlight, kitOf, today } from './flight/daily.ts';
-import { FIRST_KIT, type Kit } from './flight/equipment.ts';
-import { BOSS_NAMES } from './flight/bosses.ts';
+import { Ghost, type Race, Recorder, linkTo, pack, planOf, raceFrom, raceIn, unpack } from './race.ts';
+import { FIRST_KIT, type Kit, improve, nextPart } from './flight/equipment.ts';
+import { PAGES, PAGES_REWARD } from './flight/pages.ts';
+import { BOSSES, BOSS_NAMES, type Boss } from './flight/bosses.ts';
 import type { Cause } from './flight/deaths.ts';
 import { Flight, type Happening } from './flight/flight.ts';
 import { CARRIED, isPower } from './flight/pickups.ts';
+import { iconOf } from './world/icons.ts';
 import { type Looks, Wardrobe, wareIn } from './flight/looks.ts';
 import { Missions, missionText } from './flight/missions.ts';
 import { MusicScreen } from './music-screen.ts';
@@ -16,6 +20,7 @@ import {
   beenHome, knowsSteering, loadBest, loadDaily, loadKit, loadMissions, loadSensitivity, loadSteering, loadTrack, loadVolumes, loadWardrobe, markHome, markSteering,
   markStorySeen, saveBest, saveDaily, saveKit, saveMissions, saveSensitivity, saveSound, saveSteering, saveTrack, saveVolumes, saveWardrobe, soundOn, storySeen,
 } from './saves.ts';
+import { loadName, loadPages, loadRush, playerId, savePages, saveRush } from './saves.ts';
 import { share } from './share.ts';
 import { ShopScreen } from './shop-screen.ts';
 import { Sound } from './sound/sound.ts';
@@ -25,9 +30,10 @@ import { hintFor, type Steering } from './steering.ts';
 import { Story, standAtCliff, titleCamera } from './story.ts';
 import { Controls, type Screen, ui } from './ui.ts';
 import { GIFT_COLORS } from './world/gates.ts';
-import { HOME_COLOR, REALM_COLORS } from './world/portal.ts';
-import { BANG, FEATHERS, GLITTER, LEAVES, PLUMES, POPCORN, RUBBLE, SPARKS, SPLASH, SPLINTERS, TIMBER, stars } from './world/particles.ts';
-import { POWER_COLORS } from './world/pickups.ts';
+import { HOME_COLOR, colorOf } from './world/portal.ts';
+import { BANG, EMBERS, SHELLS, FEATHERS, GLITTER, LEAVES, PLUMES, POPCORN, RUBBLE, SPARKS, SPLASH, SPLINTERS, TIMBER, stars } from './world/particles.ts';
+import { POWER_COLORS, RING_COLOR } from './world/pickups.ts';
+import { Pictures } from './world/pictures.ts';
 import { Portrait } from './world/portrait.ts';
 import { WorkshopScreen } from './workshop-screen.ts';
 import { damp } from './world/shapes.ts';
@@ -40,20 +46,25 @@ const CRASH_SECONDS = 1.1;
 /** Seconds to get ready after a pause. */
 const COUNTDOWN = 3;
 const CRIES = { bird: 'caw', bat: 'squeak', blaze: 'blaze', piranha: 'splash', arrow: 'twang', feather: 'volley', eagle: 'screech', fireball: 'breath', snake: 'hiss', laser: 'zap', yetimite: 'growl', spark: 'strike', whale: 'whale', net: 'cast',
-  ghost: 'wail', skull: 'breath', angel: 'choir', light: 'twang', asteroid: 'meteor', meteor: 'meteor', saucer: 'saucer', beam: 'zap', cog: 'clank', wrench: 'cast' } as const;
+  ghost: 'wail', skull: 'breath', angel: 'choir', light: 'twang', asteroid: 'meteor', meteor: 'meteor', saucer: 'saucer', beam: 'zap', cog: 'clank', wrench: 'cast',
+  bomb: 'lit', balloon: 'propeller', king: 'chomp', hex: 'hex', blade: 'volley', rival: 'cockcrow',
+  knife: 'chop', pan: 'pan', bangus: 'splash', umbrella: 'gale', tsinelas: 'cast', jeepney: 'beep', bus: 'beep', cone: 'cast', kwitis: 'whistle', lechon: 'oink', plane: 'whistle', doodle: 'cackle', pencil: 'cast', echo: 'rewind' } as const;
 /** What he hears first in each world. */
-const REALM_CRIES = { underworld: 'wail', olympus: 'choir', space: 'saucer', machine: 'clank' } as const;
+const REALM_CRIES = { underworld: 'wail', olympus: 'choir', space: 'saucer', machine: 'clank', kitchen: 'sizzle', palengke: 'bell', edsa: 'beep', fiesta: 'whistle', nest: 'musicbox', glitch: 'glitch', past: 'rewind' } as const;
 /** How strongly the drums join the music in each stage. */
 const DRIVE = [0.5, 0.65, 0.8, 0.9, 1];
 /** What each boss sounds like when it comes, and when it is beaten. */
-const BOSS_CRIES = { eagle: 'screech', dragon: 'roar', medusa: 'hiss', aliens: 'saucer', yeti: 'growl', zeus: 'thunder', poseidon: 'surge', nomads: 'horn' } as const;
-const BOSS_ENDS = { eagle: 'screech', dragon: 'avalanche', medusa: 'pit', aliens: 'saucer', yeti: 'splash', zeus: 'strike', poseidon: 'whale', nomads: 'splash' } as const;
+const BOSS_CRIES = { eagle: 'screech', dragon: 'roar', medusa: 'hiss', aliens: 'saucer', yeti: 'growl', zeus: 'thunder', poseidon: 'surge', nomads: 'horn',
+  airship: 'propeller', king: 'chomp', queen: 'shriek', witch: 'spell', rival: 'cockcrow' } as const;
+const BOSS_ENDS = { eagle: 'screech', dragon: 'avalanche', medusa: 'pit', aliens: 'saucer', yeti: 'splash', zeus: 'strike', poseidon: 'whale', nomads: 'splash',
+  airship: 'deflate', king: 'splash', queen: 'shriek', witch: 'warp', rival: 'clank' } as const;
 /** Presses are ignored this long after the score appears, so steering taps don't skip it. */
 const RESTART_DELAY = 0.25;
 
 ui.setup();
 const stage = new Stage(ui.canvas);
 const { chicken } = stage;
+ui.icon = (kind) => iconOf(kind, stage.renderer);
 const volumes = loadVolumes();
 const sound = new Sound(soundOn(), trackCalled(loadTrack()), volumes);
 const from = new THREE.Vector3();
@@ -69,8 +80,15 @@ let kit = loadKit();
 const wardrobe = new Wardrobe(loadWardrobe());
 const missions = new Missions(loadMissions());
 let flight = new Flight(kit);
-/** The day of the daily flight he is on, or null for a normal one. */
+/** The day of the daily flight he is on, or null for another one. */
 let day: string | null = null;
+/** True for a boss rush. */
+let rush = false;
+/** Who he races against now, and the race he was sent a link to. */
+let ghost: Ghost | null = null;
+let challenger: Race | null = null;
+/** Writes down where he flies, for a friend to race against. */
+let recorder = new Recorder();
 /** True while the ending interrupts a flight, which then goes on. */
 let flightWaits = false;
 /** Seconds until he says something again. */
@@ -97,7 +115,7 @@ function show(next: Screen): void {
 }
 
 /** His own equipment, or what everyone wears in the daily flight. */
-const worn = (): Kit => (day ? kitOf(day) : kit);
+const worn = (): Kit => (day ? kitOf(day) : ghost ? ghost.race.kit : kit);
 
 /** Dresses him, and gives his fireworks their colours. */
 function dress(looks: Looks = wardrobe.looks): void {
@@ -116,15 +134,107 @@ function startStory(): void {
   show('story');
 }
 
-function showTitle(): void {
+/** Everything as it is between two flights. */
+function rest(): void {
   story = null;
   flightWaits = false;
   day = null;
-  markStorySeen();
+  rush = false;
+  ghost = null;
+  stage.rival.update(null, 0);
   dress();
   standAtCliff(stage);
   chicken.pose.fold = 0;
+}
+
+function showTitle(): void {
+  rest();
+  markStorySeen();
+  ui.rushBest(loadRush());
   show('title');
+}
+
+/** Whoever came for a race hasn't seen the story yet. */
+const goHome = () => (storySeen() ? showTitle() : startStory());
+
+/** Someone sent this link: shows whom to race against. */
+async function openRace(asked: NonNullable<ReturnType<typeof raceIn>>): Promise<void> {
+  const [title, about, start] = ['#race-title', '#race-about', '#race-start'].map((part) => document.querySelector<HTMLElement>(part)!);
+  rest();
+  title.textContent = 'A race!';
+  about.textContent = 'Loading…';
+  start.hidden = true;
+  show('race');
+  // Next time it opens the game as usual.
+  history.replaceState(null, '', location.pathname);
+  let problem = 'This race is gone. Links work for 90 days.';
+  const packed = 'packed' in asked ? asked.packed : await openChallenge(asked.id).catch(() => {
+    problem = 'Could not load the race. Check your connection and open the link again.';
+    return null;
+  });
+  if (screen !== 'race') return;
+  const race = packed && unpack(packed);
+  if (!race) {
+    about.textContent = problem;
+    return;
+  }
+  challenger = race;
+  title.textContent = `${race.name} dares you!`;
+  about.textContent = `${race.points.toLocaleString('en')} points, ${race.metres.toLocaleString('en')} m. You fly the same course with the same gear, next to their ghost.`;
+  start.hidden = false;
+  start.focus();
+}
+
+/** Makes the link to a race against this flight, once. */
+let raceLink: Promise<string | null> | null = null;
+async function makeLink(): Promise<string | null> {
+  const race = raceFrom(flight, recorder, worn(), cleanName(loadName()) ?? 'A friend');
+  const packed = race && pack(race);
+  if (!race || !packed) return null;
+  const id = boardConnected ? await makeChallenge(playerId(), race.name, race.points, packed).catch(() => undefined) : undefined;
+  return linkTo(`${location.origin}${location.pathname}`, { id, packed });
+}
+
+/** Sends a friend the link: with the phone's own menu, or else it is copied. */
+async function challenge(): Promise<void> {
+  const button = document.querySelector<HTMLButtonElement>('#challenge')!;
+  if (button.disabled) return;
+  button.disabled = true;
+  button.textContent = 'One moment…';
+  const link = await (raceLink ??= makeLink());
+  button.disabled = false;
+  button.textContent = link ? 'Send the link' : 'Too long to race';
+  if (!link) return;
+  const text = `I got ${flight.points.toLocaleString('en')} points in ${GAME_TITLE}. Race my ghost!`;
+  if (touchscreen && navigator.share) {
+    try {
+      await navigator.share({ text, url: link });
+      return;
+    } catch (error) {
+      // They closed the menu, or the phone wants another tap. Anything else: copy it.
+      if (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'NotAllowedError')) return;
+    }
+  }
+  const field = document.querySelector<HTMLInputElement>('#race-link')!;
+  try {
+    await navigator.clipboard.writeText(`${text} ${link}`);
+    button.textContent = 'Link copied';
+  } catch {
+    // Some apps don't allow that: then they can copy it by hand.
+    field.hidden = false;
+    field.value = link;
+    field.select();
+  }
+}
+
+/** Forgets the link of the flight before, and offers a race if this one can be raced. */
+function offerRace(): void {
+  raceLink = null;
+  const button = document.querySelector<HTMLButtonElement>('#challenge')!;
+  button.textContent = ghost ? 'Race me back' : 'Race a friend';
+  button.disabled = false;
+  button.hidden = day !== null || rush || !raceFrom(flight, recorder, worn(), '');
+  document.querySelector<HTMLInputElement>('#race-link')!.hidden = true;
 }
 
 /** The birds he looked up to come to fly with him. */
@@ -160,8 +270,12 @@ function leaveEnding(): void {
   getReady();
 }
 
+/** Shows him in armor that isn't his yet. */
+const tryOn = (shown: Kit) => chicken.wear(shown, wardrobe.looks);
+
 function enterWorkshop(): void {
   day = null;
+  rush = false;
   dress();
   standAtCliff(stage);
   stage.indoors = true;
@@ -172,6 +286,45 @@ function enterWorkshop(): void {
 function showWorkshop(): void {
   enterWorkshop();
   show('workshop');
+  workshop.refresh(kit);
+}
+
+/** What he found so far, and how many pages are missing. */
+function showPages(): void {
+  const found = loadPages();
+  document.querySelector('#notebook')!.replaceChildren(...PAGES.map(({ title, text }, i) => {
+    const page = document.createElement('li');
+    page.append(Object.assign(document.createElement('strong'), { textContent: i < found ? title : `Page ${i + 1}` }), i < found ? text : 'Still hidden in the dream nest.');
+    page.toggleAttribute('data-missing', i >= found);
+    return page;
+  }));
+  show('pages');
+}
+
+/** Another page of his notebook. */
+function findPage(): void {
+  const found = loadPages();
+  if (found === PAGES.length) return;
+  savePages(found + 1);
+  ui.alert(`Notebook: page ${found + 1} of ${PAGES.length}`, true);
+  document.querySelector<HTMLElement>('#to-pages')!.hidden = false;
+  if (found + 1 < PAGES.length) return;
+  wardrobe.coins += PAGES_REWARD;
+  saveWardrobe(wardrobe.state);
+}
+
+/** What the ambush left behind: a rare part for his wings, or coins if he has them all. */
+function findPart(): void {
+  const part = nextPart(kit, Math.random());
+  if (part) {
+    kit = { ...improve(kit, part), part: kit.part === 'plain' ? part.id : kit.part };
+    saveKit(kit);
+    if (!day && !ghost) dress();
+  } else {
+    wardrobe.coins += TUNING.warp.spare;
+    saveWardrobe(wardrobe.state);
+  }
+  ui.alert(part ? `Rare part: ${part.name}` : `+${TUNING.warp.spare} coins`, true);
 }
 
 function showShop(): void {
@@ -191,10 +344,10 @@ function changeKit(picked: Kit): void {
   dress();
 }
 
-function showBoard(daily = day !== null): void {
+function showBoard(kind: BoardKind = day ? 'today' : rush ? 'rush' : 'all'): void {
   if (screen !== 'title') showTitle();
   show('board');
-  void board.open(daily);
+  void board.open(kind);
 }
 
 /** Wakes up the motion sensor if he is steered with it. Runs from the tap that starts the flight. */
@@ -205,13 +358,17 @@ function steer(): void {
   });
 }
 
-/** Takes off: on the daily flight of `today`, or on a new course. */
-function startFlight(on: string | null = null): void {
-  day = on;
+/** Takes off: on a new course, on the daily flight of today, for a boss rush, or on the course of a friend. */
+function startFlight(kind: BoardKind = 'all', race: Race | null = null): void {
+  day = kind === 'today' ? today() : null;
+  rush = kind === 'rush';
+  ghost = race && new Ghost(race);
+  if (race) stage.rival.become(race.kit, race.name);
+  recorder = new Recorder();
   standAtCliff(stage);
   if (screen === 'over') titleCamera(stage, 0);
   dress();
-  flight = day ? dailyFlight(day) : new Flight(kit);
+  flight = day ? dailyFlight(day) : race ? new Flight(race.kit, undefined, planOf(race)) : new Flight(kit, undefined, { mode: rush ? 'rush' : 'normal' });
   missions.start();
   completed = [];
   for (const clone of stage.clones) {
@@ -250,8 +407,22 @@ function getReady(): void {
   show('ready');
 }
 
-/** The end of a flight: counts his points and coins. */
-function settle(): void {
+/** Keeps the score of this flight if it is his best. */
+function keepScore(): void {
+  if (ghost) {
+    // On a course he can try again and again, with borrowed gear. It is between the two of them.
+    isBest = flight.points > ghost.race.points;
+    ui.raceResult(flight, ghost.race);
+    return;
+  }
+  if (rush) {
+    const { wins, time } = flight;
+    const before = loadRush();
+    isBest = wins > before.bosses || (flight.finished && wins === before.bosses && time < before.seconds);
+    if (isBest) saveRush({ bosses: wins, seconds: time });
+    ui.rushResult(flight, before, isBest);
+    return;
+  }
   let most = day ? loadDaily(day) : best;
   isBest = flight.points > most;
   if (isBest) {
@@ -262,13 +433,28 @@ function settle(): void {
       saveBest(best);
     }
   }
+  ui.result(flight, most, isBest);
+}
+
+/** The end of a flight: counts his points and coins. */
+function settle(): void {
+  keepScore();
   wardrobe.coins += flight.coins;
   saveWardrobe(wardrobe.state);
   saveMissions(missions.state);
   ui.earned(flight.coins, wardrobe.coins, completed);
-  ui.result(flight, most, isBest);
+  ui.epitaph(flight.cause);
   sound.flightOver();
-  board.offer({ points: flight.points, metres: flight.metres, seconds: flight.time, kit: worn(), day });
+  offerRace();
+  board.offer(ghost || (rush && !flight.finished) ? null : { points: flight.points, metres: flight.metres, seconds: flight.time, kit: worn(), day, rush });
+}
+
+/** Every boss of the rush is beaten. */
+function finishRush(): void {
+  settle();
+  sound.play('best');
+  for (const [x, y] of [[-3, 3], [3, 4], [0, 6]]) for (const burst of bang) stage.particles.burst(spot.set(flight.x + x, flight.y + y, -8), burst);
+  show('over');
 }
 
 /** Ends the flight from the pause screen, without a crash. */
@@ -290,6 +476,7 @@ function crash(): void {
   stage.showClones(0, 0);
   stage.power();
   stage.shield(0, 1);
+  ui.warning(false);
   flight.cobs.length = 0;
   sound.play('crash');
   if (flight.cause) takePicture(flight.cause);
@@ -309,7 +496,11 @@ function hear({ kind, obstacle, times = 1 }: Happening): void {
     sound.play(obstacle?.goblins.length ? 'cackle' : 'alarm');
     if (obstacle?.boss) for (const name of ['impact', BOSS_CRIES[obstacle.boss.kind], 'panic'] as const) sound.play(name);
   }
-  else if (kind === 'weather') sound.play('gale');
+  else if (kind === 'weather' || kind === 'gust') sound.play('gale');
+  else if (kind === 'storm') for (const name of ['screech', 'thunder', 'alarm'] as const) sound.play(name);
+  else if (kind === 'ring') sound.play('portal');
+  else if (kind === 'horn') sound.play('beep');
+  else if (kind === 'sent') sound.play('hex');
   else if (kind === 'stage') for (const name of ['alarm', 'thunder'] as const) sound.play(name);
   else if (kind !== 'strike') sound.play(kind);
   // Something noisy is coming up.
@@ -349,17 +540,68 @@ function celebrate(news: Happening): void {
     if (hit) stage.flinch(hit);
     stage.weather.flashNow(0.35);
   }
+  if (kind === 'ring') {
+    stage.empower(RING_COLOR);
+    particles.burst(spot, stars(RING_COLOR));
+  }
+  if (kind === 'storm') {
+    ui.alert(news.note ?? '');
+    stage.weather.flashNow(0.8);
+    if (flight.boss) stage.flinch(flight.boss.kind);
+  }
+  if (kind === 'burn') particles.burst(spot, EMBERS);
+  if (kind === 'turned') particles.burst(spot, SPARKS);
+  if (kind === 'blast' || kind === 'crow') stage.gadgets.spread(kind);
+  if (kind === 'blast') {
+    particles.burst(spot, RUBBLE);
+    particles.burst(spot, SPLASH);
+  }
+  if (kind === 'bounce') particles.burst(spot, stars(POWER_COLORS.boots));
+  if (kind === 'cracked') particles.burst(spot, SHELLS);
+  if (kind === 'laid') particles.burst(spot, stars(POWER_COLORS.egg));
+  if (kind === 'spilt') particles.burst(spot, stars(0xffe45c), 10);
+  if (kind === 'hatched') {
+    particles.burst(spot, SHELLS);
+    particles.burst(spot, FEATHERS);
+    stage.empower(POWER_COLORS.hatch);
+  }
+  if (kind === 'explode') {
+    for (const burst of BANG) particles.burst(spot, burst);
+    stage.weather.flashNow(0.5);
+  }
+  if (kind === 'release') particles.burst(spot, BANG[0]);
+  if (kind === 'dizzy' || kind === 'heavy') stage.empower(POWER_COLORS[kind]);
   // The label under the points says where he is, so nothing covers the middle of the screen.
   if (kind === 'portal') ui.alert(news.note ?? '', true);
+  if (kind === 'chain') {
+    ui.alert(news.note ?? '', true);
+    stage.empower(0xffd447);
+    particles.burst(spot, GLITTER);
+  }
+  if (kind === 'part') {
+    findPart();
+    stage.empower(0xffd447);
+    for (const burst of bang) particles.burst(spot, burst);
+  }
+  if (kind === 'page') {
+    findPage();
+    particles.burst(spot, stars(POWER_COLORS.page));
+  }
+  if (kind === 'hop') {
+    ui.flash(POWER_COLORS.gun);
+    stage.empower(POWER_COLORS.gun);
+    particles.clear();
+  }
   if (kind === 'warp' || kind === 'back') {
     const { warp } = flight;
-    ui.flash(warp ? REALM_COLORS[warp.realm] : HOME_COLOR);
+    const color = kind === 'warp' && warp ? colorOf(warp) : HOME_COLOR;
+    ui.flash(color);
     ui.alert('', true);
-    stage.empower(warp ? REALM_COLORS[warp.realm] : HOME_COLOR);
+    stage.empower(color);
     // Whoever was after him stays behind.
     stage.hideBosses();
     particles.clear();
-    if (warp) sound.play(REALM_CRIES[warp.realm]);
+    if (kind === 'warp' && warp) sound.play(REALM_CRIES[warp.realm]);
   }
   if (kind === 'gift' && news.obstacle?.gates) {
     ui.gift(news.note ?? '');
@@ -371,7 +613,8 @@ function celebrate(news: Happening): void {
   if (news.kind === 'strike') {
     for (const { look, x } of news.obstacle?.flyers ?? []) if (look === 'piranha') particles.burst(spot.set(x, 0.3, -news.ahead), SPLASH);
   }
-  if (news.kind === 'debut') ui.alert(news.note ?? '');
+  // The storm is announced when it breaks loose.
+  if (news.kind === 'debut' && !(news.obstacle?.boss?.storm && !news.obstacle.boss.furious)) ui.alert(news.note ?? '');
   if (kind === 'stage') {
     ui.alert(news.note ?? '');
     stage.weather.flashNow(0.7);
@@ -409,11 +652,15 @@ function celebrate(news: Happening): void {
 }
 
 /** What doesn't lose feathers when it breaks, and what breaks into rubble. */
-const NO_FEATHERS: string[] = ['blaze', 'asteroid', 'meteor', 'saucer', 'cog', 'wrench', 'skull'];
-const ROCKS: string[] = ['rock', 'fang', 'column', 'asteroid', 'meteor'];
+const NO_FEATHERS: string[] = ['bomb', 'hex', 'balloon', 'blaze', 'asteroid', 'meteor', 'saucer', 'cog', 'wrench', 'skull',
+  'knife', 'pan', 'umbrella', 'tsinelas', 'jeepney', 'bus', 'cone', 'kwitis', 'lechon', 'plane', 'doodle', 'pencil'];
+const ROCKS: string[] = ['rock', 'fang', 'column', 'asteroid', 'meteor', 'concrete', 'crayon'];
+
+/** What throws him somewhere, so he isn't led back to where he was. */
+const CARRY_OFF: Happening['kind'][] = ['hop', 'warp', 'back', 'gush', 'swap', 'swing', 'bounce', 'dizzy'];
 
 /** The screens he can take off from. */
-const FROM_MENU: Screen[] = ['title', 'workshop', 'board', 'music', 'steering', 'shop', 'missions', 'more', 'profile'];
+const FROM_MENU: Screen[] = ['title', 'workshop', 'board', 'music', 'steering', 'shop', 'missions', 'more', 'profile', 'pages'];
 
 /** Space, Enter, or a press on a Fly button. */
 function confirm(): void {
@@ -421,15 +668,16 @@ function confirm(): void {
   else if (screen === 'flying') flight.fire();
   else if (screen === 'ending') story?.next();
   else if (screen === 'paused') getReady();
-  else if (FROM_MENU.includes(screen)) startFlight(screen === 'board' && board.daily ? today() : null);
+  else if (FROM_MENU.includes(screen)) startFlight(screen === 'board' ? board.kind : 'all');
   // Another try at the same kind of flight.
-  else if (screen === 'over' && time >= RESTART_DELAY) startFlight(day && today());
+  else if (screen === 'over' && time >= RESTART_DELAY) startFlight(day ? 'today' : rush ? 'rush' : 'all', ghost?.race);
+  else if (screen === 'race' && challenger) startFlight('all', challenger);
 }
 
 const controls = new Controls(() => {
   if (screen === 'title') startFlight();
 }, confirm);
-const board = new BoardScreen();
+const board = new BoardScreen(() => hangBosses('#rush-faces'));
 const profile = new ProfileScreen((name) => board.rename(name, kit));
 
 const touchscreen = navigator.maxTouchPoints > 0;
@@ -446,11 +694,32 @@ new SteeringScreen(steering, (chosen) => {
   saveSensitivity(sensitivity);
 });
 controls.sensitivity = loadSensitivity();
-new WorkshopScreen(kit, changeKit);
+const pictures = new Pictures(stage.renderer);
+const workshop = new WorkshopScreen(kit, wardrobe, changeKit, tryOn, (slot, shown) => pictures.ofItem(slot, shown), () => {
+  saveWardrobe(wardrobe.state);
+  sound.play('buy');
+  stage.particles.burst(spot.set(0, 1, 1.4), GLITTER);
+  stage.empower(0xffd447);
+});
 const shop = new ShopScreen(wardrobe, dress, (bought) => {
   saveWardrobe(wardrobe.state);
   sound.play(bought ? 'buy' : 'cluck');
-});
+}, (part, looks) => pictures.ofLook(part, looks, FIRST_KIT), (take) => pictures.later(take));
+
+/** Puts the pictures of bosses where they belong. */
+function hangBosses(places: string): void {
+  for (const place of document.querySelectorAll<HTMLElement>(`${places} [data-boss]`)) {
+    if (place.style.backgroundImage) continue;
+    pictures.later(() => { place.style.backgroundImage = `url(${pictures.ofBoss(place.dataset.boss as Boss)})`; });
+  }
+}
+document.querySelector('#rush-faces')!.append(...BOSSES.map((kind) => {
+  const face = document.createElement('i');
+  face.dataset.boss = kind;
+  face.title = BOSS_NAMES[kind].name;
+  return face;
+}));
+hangBosses('#to-rush');
 new MusicScreen(trackCalled(loadTrack()), (track) => {
   saveTrack(track?.id ?? null);
   return sound.choose(track);
@@ -474,10 +743,23 @@ function chatter(dt: number): void {
   if (screen !== 'flying' || !flight.boss) sound.play('cluck');
 }
 
+/** Shows where the other one was by now. */
+function raceOn(rival: Ghost, dt: number): void {
+  const { race } = rival;
+  const spot = flight.warp ? null : rival.spotAt(flight.time);
+  const ahead = spot && !spot.away ? rival.placeOn(flight.tape.marks, spot.at) - flight.at : null;
+  stage.rival.update(spot && ahead !== null ? { x: spot.x, y: spot.y, ahead, aside: Math.hypot(spot.x - flight.x, spot.y - flight.y) } : null, dt);
+  if (rival.beaten || flight.points <= race.points) return;
+  rival.beaten = true;
+  ui.alert(`You beat ${race.name}!`, true);
+  sound.play('mission');
+}
+
 function fly(dt: number): void {
   const { sideSpeed, climbSpeed } = flight.handling;
   const direction = controls.steer(flight);
   flight.step(dt, direction);
+  recorder.note(flight);
 
   const { root, body, pose } = chicken;
   root.position.set(flight.x, flight.y, 0);
@@ -509,7 +791,8 @@ function fly(dt: number): void {
 
   const news = flight.news();
   news.forEach(celebrate);
-  if (news.some(({ kind }) => kind === 'gush' || kind === 'swap')) controls.carried();
+  if (news.some(({ kind }) => CARRY_OFF.includes(kind))) controls.carried();
+  ui.warning(flight.warned, flight.open && flight.boss !== null);
   for (const { mission, reward } of missions.follow(flight, news)) {
     wardrobe.coins += reward;
     saveWardrobe(wardrobe.state);
@@ -518,8 +801,9 @@ function fly(dt: number): void {
     completed.push(missionText(mission));
     sound.play('mission');
   }
-  const boosting = flight.boost > 0;
-  chicken.rockets.visible = boosting;
+  const burning = flight.boost > 0;
+  const boosting = burning || flight.riding !== null || flight.swing !== null;
+  chicken.rockets.visible = burning;
   if (boosting) {
     pose.fold = 0.35;
     pose.strength = 0.12;
@@ -531,7 +815,7 @@ function fly(dt: number): void {
       stage.particles.burst(spot.set(flight.x + (Math.random() - 0.5) * 0.9, flight.y - 0.15, 1), trail[Math.floor(Math.random() * trail.length)], 12);
     }
   }
-  stage.widen(boosting ? 14 : 0, dt);
+  stage.widen(flight.riding !== null ? 20 : boosting ? 14 : 0, dt);
   // They slide out from him, and back in at the end.
   const { seconds, aside } = TUNING.clone;
   stage.showClones(Math.min(1, flight.clones * 3, (seconds - flight.clones) * 3 + 0.05) * Number(flight.clones > 0), aside, flight.sides);
@@ -542,10 +826,12 @@ function fly(dt: number): void {
   aim(dt);
   stage.chase(from, target, TUNING.camera.follow, dt);
 
-  ui.score(flight);
+  if (ghost) raceOn(ghost, dt);
+  ui.score(flight, ghost ? { name: ghost.race.name, points: ghost.pointsAt(flight.time) } : undefined);
   ui.sky(flight.conditions);
   if (flight.crashed) crash();
-  else if (news.some(({ kind }) => kind === 'home') && !beenHome()) {
+  else if (flight.finished) finishRush();
+  else if (!rush && news.some(({ kind }) => kind === 'home') && !beenHome()) {
     flightWaits = true;
     startEnding();
   }
@@ -626,7 +912,7 @@ function tick(dt: number): void {
   if (screen === 'workshop' || screen === 'shop') turnAround();
   if (screen === 'shop') showTrail(dt);
   if (FROM_MENU.includes(screen) || screen === 'flying') chatter(dt);
-  if (screen === 'title' || screen === 'board' || screen === 'music' || screen === 'steering' || screen === 'missions' || screen === 'more' || screen === 'profile') {
+  if (screen === 'title' || screen === 'board' || screen === 'music' || screen === 'steering' || screen === 'missions' || screen === 'more' || screen === 'profile' || screen === 'pages' || screen === 'race') {
     titleCamera(stage, time);
     chicken.pose.strength = 0.08;
   } else if (screen === 'flying') {
@@ -641,11 +927,12 @@ function tick(dt: number): void {
     // After the ending the picture has to go back to where he is.
     stage.at = Math.max(0, flight.at);
     stage.journey = flight.warp;
-    stage.show(flight.obstacles, flight.pickups, flight.boss, dt, flight.cobs, flight.gate);
+    stage.show(flight.obstacles, flight.pickups, flight.boss, dt, flight.cobs, flight.gate, flight.crashed ? null : flight);
   }
   // The menus and the stories are in the real world.
   else stage.journey = null;
   if (screen !== 'flying') stage.widen(0, dt);
+  pictures.work();
   stage.render(dt, wind);
 
   const ended = screen === 'crashed' || screen === 'over';
@@ -666,7 +953,7 @@ ui.endingSeen(beenHome());
 const onClick = (buttons: string, action: () => void) => {
   for (const button of document.querySelectorAll(buttons)) button.addEventListener('click', action);
 };
-onClick('button:not(#fire, #sword, #shield, #sound, #tracks button)', () => sound.play('click'));
+onClick('button:not(#fire, #sword, #shield, #item, #sound, #tracks button)', () => sound.play('click'));
 onClick('.fly', confirm);
 
 function switchSound(): void {
@@ -753,6 +1040,7 @@ window.addEventListener('keydown', (event) => {
   if (event.repeat || typing || event.ctrlKey || event.metaKey) return;
   if (screen === 'flying' && event.code === 'KeyQ') flight.use('sword');
   if (screen === 'flying' && event.code === 'KeyE') flight.use('shield');
+  if (screen === 'flying' && event.code === 'KeyR') flight.useItem();
   if (event.code === 'KeyM') switchSound();
   if (event.code === 'KeyF') void switchFull();
 });
@@ -767,14 +1055,13 @@ ui.fire.addEventListener('pointerdown', (event) => {
 ui.fire.addEventListener('click', (event) => {
   if (event.detail === 0) flight.fire();
 });
-for (const kind of CARRIED) {
-  const button = ui.carried[kind];
+for (const [button, use] of [...CARRIED.map((kind) => [ui.carried[kind], () => flight.use(kind)] as const), [ui.item, () => flight.useItem()] as const]) {
   button.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    flight.use(kind);
+    use();
   });
   button.addEventListener('click', (event) => {
-    if (event.detail === 0) flight.use(kind);
+    if (event.detail === 0) use();
   });
 }
 // Pressed down, not clicked: the phone moves while the thumb lifts.
@@ -785,11 +1072,13 @@ ui.level.addEventListener('click', (event) => {
 });
 onClick('.to-workshop', showWorkshop);
 onClick('.to-board', () => showBoard());
-onClick('#to-daily', () => showBoard(true));
+onClick('#to-daily', () => showBoard('today'));
+onClick('#to-rush', () => showBoard('rush'));
 onClick('#share', () => {
   const [cause, joke] = ['#cause', '#joke'].map((part) => document.querySelector(part)!.textContent ?? '');
   const label = ui.share.lastChild!;
-  share({ picture: ui.picture, cause, joke, points: flight.points, daily: flight.daily })
+  const score = rush ? `${flight.wins} of ${BOSSES.length} bosses` : `${flight.points.toLocaleString('en')} points${day ? ' today' : ''}`;
+  share({ picture: ui.picture, cause, joke, score })
     .then((text) => { label.textContent = text; })
     .catch((error) => console.warn(error));
 });
@@ -800,38 +1089,56 @@ onClick('#pause', pause);
 onClick('#resume', getReady);
 onClick('#to-settings', () => ui.settings(true));
 onClick('#settings-back', () => ui.settings(false));
+// Any other press closes the list of missions again.
+document.addEventListener('click', ({ target }) => {
+  if (screen === 'over') ui.unfold((target as HTMLElement).closest('#completed-count') ? undefined : false);
+});
 onClick('#menu-full', () => void switchFull());
 onClick('#stop', stopHere);
 // Someone called, or another tab is open.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
-onClick('.to-title', showTitle);
+onClick('.to-title', goHome);
+onClick('#challenge', () => void challenge());
+onClick('#race-start', confirm);
 onClick('.to-more', () => show('more'));
 onClick('.to-profile', () => {
   const fromBoard = screen === 'board';
   show('profile');
   profile.open(best, wardrobe.coins, fromBoard);
 });
-onClick('#profile-back', () => (profile.fromBoard ? showBoard(board.daily) : show('more')));
+onClick('#profile-back', () => (profile.fromBoard ? showBoard(board.kind) : show('more')));
 onClick('#to-music', () => show('music'));
 onClick('#to-steering', () => show('steering'));
+onClick('#to-pages', showPages);
+document.querySelector<HTMLElement>('#to-pages')!.hidden = loadPages() === 0;
 ui.replay.addEventListener('click', startStory);
 ui.skip.addEventListener('click', () => (screen === 'ending' ? leaveEnding() : showTitle()));
 
-if (storySeen()) showTitle();
+const asked = raceIn(location.href);
+if (asked) void openRace(asked);
+else if (storySeen()) showTitle();
 else startStory();
 
 let last = performance.now();
 let running = true;
 stage.renderer.setAnimationLoop((now: number) => {
   const dt = Math.min(LONGEST_FRAME, Math.max(0, (now - last) / 1000));
+  if (screen === 'flying' && running) stage.keepUp((now - last) / 1000);
   last = now;
   if (running) tick(dt);
 });
 
 // For checking the game from the browser console during development.
 if (import.meta.env.DEV) {
+  void import('./dev.ts').then(({ addDevMenu }) => addDevMenu({
+    flying: () => {
+      if (screen === 'paused') getReady();
+      else if (screen !== 'flying' && screen !== 'ready') startFlight();
+      return flight;
+    },
+  }));
   Object.assign(window, {
     game: {
       stage, sound, tick, changeKit, startStory, startEnding, showTitle, takePicture, missions, wardrobe,

@@ -88,6 +88,8 @@ test('a firework or a sword takes two attacks away from any boss', () => {
     for (const weapon of ['firework', 'sword'] as const) {
       const flight = atBoss(seed);
       const { left, kind } = flight.boss!;
+      // Only her own shots hurt her.
+      if (kind === 'witch') continue;
       if (weapon === 'firework') {
         flight.fireworks = 1;
         flight.fire();
@@ -96,13 +98,23 @@ test('a firework or a sword takes two attacks away from any boss', () => {
         flight.use('sword');
       }
       const label = `${weapon} at the ${kind}`;
-      assert.ok(flight.news().some((news) => news.kind === 'wound'), label);
-      assert.equal(flight.boss!.left, left - bosses.wound, label);
       const seen = new Set<Obstacle>();
-      const news = flyUntil(flight, () => {
+      const news: Happening[] = flight.news();
+      // It hits as soon as the boss is open: after its first attack.
+      let before = left;
+      flyUntil(flight, () => {
+        for (const obstacle of flight.obstacles) if (obstacle.boss) seen.add(obstacle);
+        if (news.some(({ kind: what }) => what === 'wound')) return true;
+        before = flight.boss!.left;
+        return false;
+      }, news);
+      assert.ok(flight.open && !flight.warned, `${label} hits an open boss`);
+      assert.equal(flight.boss!.left, before - bosses.wound, label);
+      assert.ok(before >= left - 1, `${label} hits after ${left - before} attacks`);
+      flyUntil(flight, () => {
         for (const obstacle of flight.obstacles) if (obstacle.boss) seen.add(obstacle);
         return flight.boss === null;
-      });
+      }, news);
       const coming = [...seen].filter(({ boss, pushed, sliced }) => boss!.left >= 0 && (pushed === undefined || sliced));
       assert.ok(coming.length <= left - bosses.wound + 1, `${label}: ${coming.length} attacks after ${left}`);
       assert.equal(news.filter((news) => news.kind === 'won').length, 1, label);
@@ -114,12 +126,13 @@ test('enough hits beat a boss, and then the next one still comes', () => {
   for (let seed = 1; seed <= 12; seed++) {
     const flight = atBoss(seed);
     const news: Happening[] = [];
-    for (let i = 0; i < 12 && flight.boss; i++) {
+    flyUntil(flight, () => {
       flight.fireworks = 1;
       flight.boost = 0;
       flight.fire();
-      news.push(...flight.news());
-    }
+      return flight.boss === null;
+    }, news);
+    news.push(...flight.news());
     assert.equal(flight.boss, null, 'beaten');
     assert.equal(news.filter(({ kind }) => kind === 'won').length, 1);
     flyUntil(flight, () => flight.boss !== null, news);

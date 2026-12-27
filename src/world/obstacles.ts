@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { type Look, type Obstacle, slideAt } from '../flight/course.ts';
 import { type Place, placeAt } from '../flight/places.ts';
+import { WAX } from './locals.ts';
 import { PALETTE, ball, box, cone, hash, join, paint, piece, rod } from './shapes.ts';
 
 /** More than can ever be in sight at once. */
@@ -36,7 +37,7 @@ function rockShape(): THREE.BufferGeometry {
   return geometry;
 }
 
-type Solid = Exclude<Look, 'bolt' | 'ray' | 'geyser' | 'lava' | 'wheel'>;
+type Solid = Exclude<Look, 'bolt' | 'ray' | 'geyser' | 'steam' | 'lava' | 'wheel'>;
 /** Lightning, rays, water and lava are drawn in hazards.ts, and wheels in beings.ts. */
 const isSolid = (look: Look): look is Solid => look in SHAPES;
 
@@ -69,6 +70,29 @@ const SHAPES: Record<Solid, () => THREE.BufferGeometry> = {
     piece(rod(0.62, 0.62, 1, 10), 0xcfd8e0), ...[-0.2, 0.05].map((y) => piece(rod(0.7, 0.7, 0.02, 10), PALETTE.brass, { at: [0, y, 0] })),
     piece(rod(1, 1, 0.5, 10), 0x7c4a2c, { at: [0, -0.25, 0] }),
   ),
+  // A wooden spoon. The bowl is at one end.
+  spoon: () => join(
+    piece(rod(0.85, 0.85, 1, 9), 0xe0a566), ...[-0.3, 0, 0.3].map((y) => piece(rod(0.9, 0.9, 0.012, 9), 0xa9683a, { at: [0, y, 0] })),
+    piece(ball(1, 2), 0xe0a566, { at: [0, 0.36, 0], size: [1.7, 0.09, 1.1] }), piece(ball(1, 2), 0xb87a44, { at: [0, 0.36, 0.3], size: [1.35, 0.07, 1] }),
+  ),
+  // Crates on top of each other, with a striped tarp around.
+  stall: () => join(
+    ...Array.from({ length: 6 }, (_, i) => piece(box(i % 2 ? 1.7 : 1.85, 0.16, i % 2 ? 1.7 : 1.85), [0xb8743c, 0xe0402c, 0xb8743c, 0xfff4dc, 0xa06a3c, 0x2f9ad8][i], { at: [0, (i + 0.5) / 6 - 0.5, 0], turn: [0, (i % 3) * 0.06, 0] })),
+  ),
+  // A column of the train line, with a stripe to warn the drivers.
+  concrete: () => join(
+    piece(box(1.75, 1, 1.75), 0xb8b2a8), ...Array.from({ length: 10 }, (_, i) => piece(box(1.82, 0.035, 1.82), i % 2 ? 0x2a2622 : 0xffc629, { at: [0, (i - 4.5) * 0.035 + 0.25, 0] })),
+    ...[-0.45, 0.45].map((y) => piece(box(1.95, 0.03, 1.95), 0x9a948a, { at: [0, y, 0] })),
+  ),
+  // Little flags on a string. They hang down.
+  string: () => join(
+    piece(rod(0.34, 0.34, 1, 5), 0xfff4dc), ...Array.from({ length: 22 }, (_, i) => piece(new THREE.CircleGeometry(1, 3), [0xff4f6d, 0xffd23c, 0x3fd0ff, 0x7be86a, 0xff8a2e, 0xc06bff][i % 6], { at: [0.75, (i + 0.5) / 22 - 0.5, 0], size: [1.15, 0.022, 1] })),
+  ),
+  bamboo: () => join(
+    piece(rod(0.8, 0.88, 1, 9), 0x8fc04a), ...[-0.38, -0.19, 0.01, 0.2, 0.4].map((y) => piece(rod(1, 1, 0.012, 9), 0x5d8a2c, { at: [0, y, 0] })), ...[-0.2, 0.2].map((y) => piece(ball(0.5, 0), 0x6fae38, { at: [0.8, y, 0.4], size: [1.6, 0.012, 0.6] })),
+  ),
+  // White, because each gets its own colour.
+  crayon: () => join(piece(rod(1, 1, 1, 12), 0xffffff), ...[-0.12, 0.2, 0.42].map((y) => piece(rod(1.04, 1.04, 0.02, 12), 0x55555f, { at: [0, y, 0] })), piece(rod(1.03, 1.03, 0.1, 12), 0xd8d8e0, { at: [0, 0.31, 0] })),
 };
 /** What is at the end of a tooth or a piston, one unit big and pointing up. */
 const TIPS = {
@@ -78,43 +102,42 @@ const TIPS = {
     ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => piece(box(0.44, 0.34, 0.1), i % 2 ? 0x241c1a : 0xffc629, { at: [Math.sin(i * Math.PI / 4) * 1, 0.5, Math.cos(i * Math.PI / 4) * 1], turn: [0, i * Math.PI / 4, 0] })),
     piece(rod(0.8, 1, 0.14, 14), 0xdfe6ec, { at: [0, 0.92, 0] }),
   ),
+  crayon: () => join(piece(rod(0.35, 0.95, 1.15, 12), 0xffffff, { at: [0, 0.55, 0] }), piece(ball(0.36, 1), 0xe8e8f0, { at: [0, 1.1, 0] })),
 };
+/** The way of a trunk: across, so he goes over or under it. */
+const LYING: Look[] = ['log', 'spoon', 'string'];
+const WAXES = WAX.map((color) => new THREE.Color(color));
 
 /** Draws the obstacles that are in sight. */
 export class Obstacles {
   readonly group = new THREE.Group();
-  private readonly meshes: Record<Solid, THREE.InstancedMesh>;
-  private readonly leaves: THREE.InstancedMesh;
-  private readonly tips: Record<keyof typeof TIPS, THREE.InstancedMesh>;
+  /** Each kind is made when it first turns up. */
+  private readonly meshes = new Map<string, THREE.InstancedMesh>();
 
-  constructor() {
-    const make = (shape: THREE.BufferGeometry, count: number) => {
-      const mesh = new THREE.InstancedMesh(shape, paint, count);
+  private mesh(name: string, shape: () => THREE.BufferGeometry, count = MAX_BARS): THREE.InstancedMesh {
+    let mesh = this.meshes.get(name);
+    if (!mesh) {
+      mesh = new THREE.InstancedMesh(shape(), paint, count);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       mesh.count = 0;
       this.group.add(mesh);
-      return mesh;
-    };
-    this.meshes = {
-      rock: make(SHAPES.rock(), MAX_BARS),
-      log: make(SHAPES.log(), MAX_BARS),
-      branch: make(SHAPES.branch(), MAX_BARS),
-      fang: make(SHAPES.fang(), MAX_BARS),
-      column: make(SHAPES.column(), MAX_BARS),
-      piston: make(SHAPES.piston(), MAX_BARS),
-    };
-    this.tips = { fang: make(TIPS.fang(), MAX_BARS), piston: make(TIPS.piston(), MAX_BARS) };
-    this.leaves = make(
-      join(piece(ball(1, 1), PALETTE.pine, { size: [1, 0.8, 1] }), piece(ball(0.7, 1), 0x5b9466, { at: [0.35, 0.45, 0.2] })),
-      MAX_LEAVES,
-    );
+      this.meshes.set(name, mesh);
+    }
+    return mesh;
   }
 
+  constructor() {
+    // Those of the canyon are there from the start, so the flight never stutters.
+    for (const look of ['rock', 'log', 'branch'] as const) this.mesh(look, SHAPES[look]);
+    this.leaves();
+  }
+
+  private readonly leaves = () => this.mesh('leaves', () => join(piece(ball(1, 1), PALETTE.pine, { size: [1, 0.8, 1] }), piece(ball(0.7, 1), 0x5b9466, { at: [0.35, 0.45, 0.2] })), MAX_LEAVES);
+
   update(obstacles: readonly Obstacle[], at: number): void {
-    const all = [...Object.values(this.meshes), ...Object.values(this.tips), this.leaves];
-    for (const mesh of all) mesh.count = 0;
+    for (const mesh of this.meshes.values()) mesh.count = 0;
 
     for (const obstacle of obstacles) {
       const { path, pushed = 0 } = obstacle;
@@ -126,13 +149,16 @@ export class Obstacles {
       const flung = obstacle.sliced ? 0 : 45 * (pushed / PUSH_SECONDS) ** 1.5;
       obstacle.bars.forEach((bar, n) => {
         if (!isSolid(bar.look)) return;
-        const tone = obstacle.realm ? PLAIN : bar.look === 'rock' ? tints.rock : tints.wood;
-        const jaws = bar.look === 'fang' || bar.look === 'piston';
+        const { look } = bar;
+        const mesh = this.mesh(look, SHAPES[look]);
+        const tone = look === 'crayon' ? WAXES[(n + Math.round(obstacle.at)) % WAXES.length] : obstacle.realm ? PLAIN : look === 'rock' ? tints.rock : tints.wood;
+        const jaws = look === 'fang' || look === 'piston' || look === 'crayon';
+        const lying = LYING.includes(look);
         const dx = bar.bx - bar.ax;
         const dy = bar.by - bar.ay;
         const length = Math.hypot(dx, dy);
-        const shiftX = slid.x + (bar.look === 'log' || jaws ? 0 : flung * Math.sign((bar.look === 'branch' ? bar.ax : bar.ax + bar.bx - path.x * 2) || 1));
-        const shiftY = slid.y + (bar.look === 'log' || jaws ? flung * Math.sign((bar.ay + bar.by) / 2 - path.y) : 0);
+        const shiftX = slid.x + (lying || jaws ? 0 : flung * Math.sign((bar.look === 'branch' ? bar.ax : bar.ax + bar.bx - path.x * 2) || 1));
+        const shiftY = slid.y + (lying || jaws ? flung * Math.sign((bar.ay + bar.by) / 2 - path.y) : 0);
         if (obstacle.sliced) {
           // Cut in the middle: both halves tip over and fall, away from each other.
           for (const half of [-1, 1]) {
@@ -143,17 +169,18 @@ export class Obstacles {
             );
             turn.setFromUnitVectors(UP, direction.set(dx / length, dy / length, 0));
             turn.premultiply(spin.setFromAxisAngle(FORWARD, half * pushed * 1.1));
-            this.place(this.meshes[bar.look], turn, size.set(bar.r, length / 2, bar.r), tone);
+            this.place(mesh, turn, size.set(bar.r, length / 2, bar.r), tone);
           }
           return;
         }
         position.set((bar.ax + bar.bx) / 2 + shiftX, (bar.ay + bar.by) / 2 + shiftY, z);
         turn.setFromUnitVectors(UP, direction.set(dx / length, dy / length, 0));
-        spin.setFromAxisAngle(UP, hash(n, Math.round(obstacle.at)) * 6);
-        this.place(this.meshes[bar.look], turn.multiply(spin), size.set(bar.r, length, bar.r), tone);
-        if (bar.look === 'fang' || bar.look === 'piston') {
+        // Flags hang down, and what has flat sides shows him one of them.
+        spin.setFromAxisAngle(UP, look === 'string' ? (dx < 0 ? Math.PI : 0) : look === 'stall' || look === 'concrete' || look === 'spoon' ? 0 : hash(n, Math.round(obstacle.at)) * 6);
+        this.place(mesh, turn.multiply(spin), size.set(bar.r, length, bar.r), tone);
+        if (jaws) {
           position.set(bar.bx + shiftX, bar.by + shiftY, z);
-          this.place(this.tips[bar.look], turn, size.setScalar(bar.r), tone);
+          this.place(this.mesh(`${look} tip`, TIPS[look]), turn, size.setScalar(bar.r), tone);
         }
 
         if (bar.look !== 'branch') return;
@@ -162,11 +189,11 @@ export class Obstacles {
           const along = 0.12 + i * 0.17;
           const bush = bar.r * (2.3 - i * 0.32);
           position.set(bar.ax + dx * along + shiftX, bar.ay + dy * along + bar.r * 0.4, z);
-          this.place(this.leaves, turn.setFromAxisAngle(UP, i * 2 + n), size.setScalar(bush), tints.leaves);
+          this.place(this.leaves(), turn.setFromAxisAngle(UP, i * 2 + n), size.setScalar(bush), tints.leaves);
         }
       });
     }
-    for (const mesh of all) {
+    for (const mesh of this.meshes.values()) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }

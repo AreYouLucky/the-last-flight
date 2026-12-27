@@ -94,6 +94,13 @@ export const REALM_TRACKS: Record<Realm, [Track, Track]> = {
   olympus: [called('pursuit'), called('chest')],
   space: [called('cosmic'), called('chase')],
   machine: [called('metal'), called('bamboo')],
+  kitchen: [called('chase'), called('fast')],
+  palengke: [called('bamboo'), called('chase')],
+  edsa: [called('fast'), called('metal')],
+  fiesta: [called('chest'), called('bamboo')],
+  nest: [called('cosmic'), called('chest')],
+  glitch: [called('metal'), called('cosmic')],
+  past: [called('pursuit'), called('heavy')],
 };
 
 /** The track the player picked, or null for the mix, which plays another one for each flight. */

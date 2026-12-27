@@ -17,9 +17,11 @@ test('the first boss comes at 1,000 points, and is beaten after its last attack'
     const { first } = TUNING.bosses;
     let came = 0;
     let won = 0;
+    let warped = false;
     while (won === 0) {
       stepFairly(flight);
       for (const { kind, note, points } of flight.news()) {
+        warped ||= kind === 'warp';
         if (flight.boss && note === BOSS_NAMES[flight.boss.kind].comes) {
           came = flight.points;
           assert.equal(flight.boss.left, TUNING.bosses.sets[flight.boss.kind]);
@@ -30,32 +32,44 @@ test('the first boss comes at 1,000 points, and is beaten after its last attack'
         assert.equal(flight.boss, null);
       }
     }
-    assert.ok(came >= first && came < first + 1_200, `seed ${seed}: at ${came}`);
+    // Another world pays well, and no boss comes there.
+    assert.ok(came >= first && came < first + (warped ? 2_400 : 1_200), `seed ${seed}: at ${came}`);
   }
 });
 
-test('ramming the eagle with a firework ends the fight at once', () => {
+test('ramming the eagle with a firework brings the storm, and once more ends the fight', () => {
   let rammed = 0;
-  for (let seed = 1; seed <= 30; seed++) {
+  let brewed = 0;
+  for (let seed = 1; seed <= 30 && (rammed < 5 || brewed < 5); seed++) {
     const flight = new Flight(FIRST_KIT, seeded(seed));
-    while (flight.at < 6_000 && rammed < 5) {
+    flight.summon('eagle');
+    while (flight.at < 3_000) {
       stepFairly(flight);
       const next = flight.obstacles.find(({ at }) => at > flight.at);
       const bird = next?.flyers.find(({ look }) => look === 'eagle');
       if (!flight.boss || !next?.boss?.left || !bird || next.at - flight.at > 3) continue;
+      const { storm } = flight.boss;
       flight.news();
       flight.safe = 1;
       [flight.x, flight.y] = [Math.max(-9.9, Math.min(9.9, bird.x)), Math.max(1.7, Math.min(14.9, bird.y))];
       const news: Happening[] = [];
       while (flight.safe > 0) { flight.step(1 / 60, { x: 0, y: 0 }); news.push(...flight.news()); }
       if (!news.some(({ kind }) => kind === 'smash')) continue;
+      if (!storm) {
+        assert.equal(news.filter(({ kind }) => kind === 'storm').length, 1);
+        assert.ok(flight.boss?.storm && flight.boss.left <= TUNING.bosses.storm && flight.boss.left > 0);
+        const { left } = flight.boss;
+        assert.equal(flight.obstacles.filter(({ boss, at, pushed }) => boss && at > flight.at && pushed === undefined).every(({ boss }) => boss!.storm && boss!.left < left), true);
+        brewed++;
+        continue;
+      }
       assert.equal(news.filter(({ kind }) => kind === 'won').length, 1);
       assert.equal(flight.boss, null);
       assert.ok(flight.obstacles.every((obstacle) => !obstacle.boss || obstacle.passed));
       rammed++;
     }
   }
-  assert.ok(rammed >= 4, `only ${rammed}`);
+  assert.ok(rammed >= 4 && brewed >= 4, `only ${rammed} and ${brewed}`);
 });
 
 test('the places follow each other, and the cave keeps the weather out', () => {

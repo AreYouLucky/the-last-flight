@@ -1,4 +1,5 @@
 import { type Kit, readKit } from './flight/equipment.ts';
+import { readPages } from './flight/pages.ts';
 import { NORMAL, SENSITIVITIES, STEERINGS, type Steering } from './steering.ts';
 
 // No game title in the keys, so a rename does not wipe anyone's progress.
@@ -7,6 +8,7 @@ const BEST = 'chicken-3d.best-points';
 const OLD_BEST = 'chicken-3d.best-metres';
 /** The day of the last daily flight, and the most points on it. */
 const DAILY = 'chicken-3d.daily';
+const RUSH = 'chicken-3d.rush';
 const STORY = 'chicken-3d.story-seen';
 const KIT = 'chicken-3d.kit';
 const NAME = 'chicken-3d.name';
@@ -16,6 +18,7 @@ const ON_BOARDS = 'chicken-3d.on-boards';
 const WARDROBE = 'chicken-3d.wardrobe';
 const MISSIONS = 'chicken-3d.missions';
 const HOME = 'chicken-3d.been-home';
+const PAGES = 'chicken-3d.pages';
 const MUSIC = 'chicken-3d.music';
 const SOUND = 'chicken-3d.sound';
 const VOLUMES = 'chicken-3d.volumes';
@@ -55,12 +58,13 @@ export function saveName(name: string): void {
   write(NAME, name);
 }
 /** Whether they have a flight on the leaderboard of all time, and the day of their last one on a daily leaderboard. */
-export function loadOnBoards(): { all: boolean; day: string | null } {
-  const saved = readJson(ON_BOARDS) as { all?: unknown; day?: unknown } | null;
+export function loadOnBoards(): { all: boolean; day: string | null; rush: boolean } {
+  const saved = readJson(ON_BOARDS) as { all?: unknown; day?: unknown; rush?: unknown } | null;
   // Before this was saved, a name was only kept after a flight was saved.
-  return saved ? { all: saved.all === true, day: typeof saved.day === 'string' ? saved.day : null } : { all: loadName() !== '', day: null };
+  if (!saved) return { all: loadName() !== '', day: null, rush: false };
+  return { all: saved.all === true, day: typeof saved.day === 'string' ? saved.day : null, rush: saved.rush === true };
 }
-export const markOnBoard = (day: string | null) => write(ON_BOARDS, JSON.stringify({ ...loadOnBoards(), ...(day ? { day } : { all: true }) }));
+export const markOnBoard = (board: Partial<ReturnType<typeof loadOnBoards>>) => write(ON_BOARDS, JSON.stringify({ ...loadOnBoards(), ...board }));
 
 export const loadKit = (): Kit => readKit(readJson(KIT));
 export const saveKit = (kit: Kit) => write(KIT, JSON.stringify(kit));
@@ -76,6 +80,13 @@ export function loadDaily(day: string): number {
   return saved?.day === day && Number.isInteger(saved.points) ? Math.max(0, saved.points as number) : 0;
 }
 export const saveDaily = (day: string, points: number) => write(DAILY, JSON.stringify({ day, points }));
+/** The best boss rush: how many bosses he beat, and how fast. */
+export function loadRush(): { bosses: number; seconds: number } {
+  const saved = readJson(RUSH) as { bosses?: unknown; seconds?: unknown } | null;
+  const sound = Number.isInteger(saved?.bosses) && Number(saved?.seconds) > 0;
+  return sound ? { bosses: Number(saved!.bosses), seconds: Number(saved!.seconds) } : { bosses: 0, seconds: 0 };
+}
+export const saveRush = (best: { bosses: number; seconds: number }) => write(RUSH, JSON.stringify(best));
 export const soundOn = () => read(SOUND) !== 'off';
 export const saveSound = (on: boolean) => write(SOUND, on ? 'on' : 'off');
 /** How loud everything is, and the music and the effects in it: from 0 to 10. */
@@ -122,5 +133,8 @@ export const saveMissions = (state: unknown) => write(MISSIONS, JSON.stringify(s
 /** True once he has joined the birds. */
 export const beenHome = () => read(HOME) === 'yes';
 export const markHome = () => write(HOME, 'yes');
+/** How many pages of his notebook he has found. */
+export const loadPages = () => readPages(readJson(PAGES));
+export const savePages = (count: number) => write(PAGES, String(count));
 export const storySeen = () => read(STORY) === 'yes';
 export const markStorySeen = () => write(STORY, 'yes');

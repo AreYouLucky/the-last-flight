@@ -4,8 +4,11 @@ import type { Kit } from '../flight/equipment.ts';
 import type { Looks } from '../flight/looks.ts';
 import { Chicken } from './chicken.ts';
 import { angel, asteroid, ghost, skull, worker, wrench } from './beings.ts';
-import { arrow, batBody, batWings, birdBody, piranha, quill, snake, spark, yetimite } from './flyers.ts';
+import { WAX, bangus, doodle, echo, jeepney, knife, kwitis, lechon, paperPlane, trafficCone, tsinelas, vendor } from './locals.ts';
+import { kingShape } from './villains.ts';
+import { arrow, bladeShape, bombShape, hexShape, batBody, batWings, birdBody, piranha, quill, snake, spark, yetimite } from './flyers.ts';
 import { whale } from './whale.ts';
+import { pickupShape } from './pickups.ts';
 import { PALETTE, ball, bend, box, cone, gear, join, paint, piece, rod, solid } from './shapes.ts';
 import { discard } from './wings.ts';
 
@@ -27,8 +30,10 @@ type Scene = (me: Chicken, props: THREE.Group) => Mood;
 const { wood, woodDark, woodLight, comb } = PALETTE;
 const STAND = 0.62;
 const GOLD = 0xffd21f;
+const CREAM = 0xfff4dc;
 
 const glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const clearGlow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.45, depthWrite: false });
 const bright = (...pieces: THREE.BufferGeometry[]) => new THREE.Mesh(join(...pieces), glow);
 const clear = (shape: THREE.BufferGeometry, color: number, opacity: number) =>
   new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ color, transparent: true, opacity, depthWrite: false, flatShading: true }));
@@ -430,6 +435,179 @@ const SCENES: Record<Cause, Scene> = {
       stars(0, 0.98, 0.7, 1.05),
     );
     return { rays: [0x8a6a52, 0x9c7a5f], floor: 0x47362c, eyes: 'dizzy' };
+  },
+  /** Black with soot, and the rocket still smoking. */
+  rocket: (me, props) => {
+    me.root.position.set(0, 0.6, 0.1);
+    me.pose.strength = 1;
+    me.body.rotation.z = 0.2;
+    props.add(
+      put(new THREE.Mesh(pickupShape('rocket'), paint), [1.35, 0.55, -0.3], [0, 0, 1.2], 0.8),
+      bright(...flame(-1.2, -0.2, 0.7), ...flame(0.75, 0.6, 0.45), ...flame(1.85, 0.1, 0.6)),
+      smoke(0.1, 1.95, -0.2), smoke(1.3, 1.3, -0.4), smoke(-1.2, 1.1, -0.4), stars(0, 2, 0.5),
+    );
+    return { rays: [0xff8a2e, 0xffa648], floor: 0x5a3a2c, eyes: 'dizzy', skin: 0x3a3430 };
+  },
+  /** The delivery has arrived. */
+  bomb: (me, props) => {
+    onHisBack(me, 0.42);
+    props.add(
+      put(solid(bombShape()), [1.15, 0.62, 0.25], [0, -0.2, 0.25], 0.95), bright(...flame(1.28, 0.25, 0.4, 1.35)),
+      put(solid(...Array.from({ length: 7 }, (_, i) => piece(box(0.5, 0.05, 0.2), i % 2 ? wood : woodDark, { at: [Math.cos(i * 0.9) * 1.5, 0.05, Math.sin(i * 0.9) * 0.8], turn: [0, i, 0] }))), [0, 0, 0]),
+      smoke(-0.6, 1.2, -0.3), smoke(0.2, 1.6, -0.4), stars(-0.2, 1.6, 0.4),
+    );
+    return { rays: [0xd8a13a, 0xe8b552], floor: 0x6b5a3a, eyes: 'dizzy', skin: 0x4a423c };
+  },
+  /** Only his legs and tail are still to be seen. */
+  king: (me, props) => {
+    me.root.position.set(0.05, 1.7, 0.15);
+    me.body.rotation.set(2.5, 0.35, 0);
+    props.add(
+      put(solid(kingShape()), [0, 0.02, 0], [0.12, 0.15, 0], 0.72),
+      solid(...Array.from({ length: 11 }, (_, i) => piece(ball(0.22 + (i % 3) * 0.07, 1), i % 2 ? 0xe6fbff : 0x7fd0e2, { at: [Math.cos(i * 0.571) * 1.35, 0.06, Math.sin(i * 0.571) * 0.9], size: [1, 0.6, 1] }))),
+    );
+    return { rays: [0x2f8f8a, 0x3fa39d], floor: 0x2f7f9c, eyes: 'shocked' };
+  },
+  /** One door for his front, and one for the rest. */
+  hex: (me, props) => {
+    me.root.position.set(0, 1.15, 0);
+    me.body.rotation.set(0.2, 0.7, 0.5);
+    const ring = (x: number, y: number, turn: number) => put(bright(
+      piece(new THREE.TorusGeometry(0.82, 0.09, 6, 28), 0xf08aff), piece(new THREE.CircleGeometry(0.78, 24), 0x3a1470),
+      ...Array.from({ length: 12 }, (_, i) => piece(ball(0.08, 0), i % 2 ? 0xd46bff : 0x9b5cff, { at: [Math.cos(i * 0.9) * (0.66 - i * 0.045), Math.sin(i * 0.9) * (0.66 - i * 0.045), 0.04] })),
+    ), [x, y, -0.7], [0, turn, 0]);
+    props.add(ring(-1.25, 1.25, 0.35), ring(1.3, 1.3, -0.35), put(new THREE.Mesh(hexShape(), glow), [0.85, 2.1, 0.3], [0, 0, 0.4], 0.45), put(new THREE.Mesh(hexShape(), glow), [-0.9, 0.35, 0.5], [0, 0, 1], 0.4), stars(0, 2.05, 0.3));
+    return { rays: [0x5b3aa0, 0x6c49b4], eyes: 'dizzy' };
+  },
+  /** Bolted down with steel feathers. */
+  rival: (me, props) => {
+    me.root.position.set(0, 0.95, 0);
+    me.body.rotation.set(0.15, 0, 0.12);
+    props.add(
+      ...[[-0.75, 1.5, -0.6], [0.8, 1.35, 0.5], [-0.65, 0.55, 0.35], [0.7, 0.5, -0.4]].map(([x, y, turn]) => put(solid(bladeShape()), [x, y, 0.15], [0, Math.PI / 2 - turn, turn], 0.62)),
+      solid(piece(box(2.6, 2.4, 0.16), woodLight, { at: [0, 1.15, -0.75] }), ...[-1.2, 1.2].map((x) => piece(box(0.16, 2.6, 0.24), woodDark, { at: [x, 1.15, -0.72] }))),
+      put(solid(gear(0.42, PALETTE.brass, 8)), [1.75, 0.45, 0.1], [0, 0, 0.3]), put(solid(gear(0.3, 0xb4c0cc, 7)), [-1.7, 0.32, 0.2], [0, 0, 0.1]),
+    );
+    return { rays: [0xa03a44, 0xb14a54], floor: 0x4a4f5c, eyes: 'shocked' };
+  },
+  /** Sliced bread, but he is the bread. */
+  knife: (me, props) => {
+    me.root.position.set(0, 0.78, 0.1);
+    me.body.rotation.x = 0.25;
+    me.pose.strength = 0.9;
+    props.add(
+      solid(piece(box(4.4, 0.3, 2.4), 0xc98a50, { at: [0, 0.08, 0] }), piece(box(4.4, 0.05, 0.3), 0xa9683a, { at: [0, 0.24, 0.6] })),
+      ...[[-0.95, 0.15], [0.98, -0.15], [-1.6, -0.1], [1.65, 0.2]].map(([x, tilt], i) => put(solid(knife()), [x, 1.35 + (i % 2) * 0.1, -0.1 - (i > 1 ? 0.5 : 0)], [0, 0.25 - x * 0.2, tilt], 0.78)),
+      solid(...[0, 1, 2, 3].map((i) => piece(rod(0.26, 0.26, 0.09, 12), 0xf08a2c, { at: [-0.75 + i * 0.5, 0.29, 0.95], turn: [0.1 * i, 0, 0.15] })), ...[0, 1, 2, 3, 4].map((i) => piece(ball(0.09, 0), 0xfffaf0, { at: [Math.sin(i * 2) * 1.2, 0.35, 0.6 + (i % 2) * 0.3], size: [0.5, 0.25, 1.6], turn: [0, i, 0] }))),
+    );
+    return { rays: [0xf0c27a, 0xf6d294], floor: 0x9cc7c0, eyes: 'shocked' };
+  },
+  /** Sunny side up. */
+  pan: (me, props) => {
+    onHisBack(me, 0.6);
+    props.add(
+      put(solid(piece(rod(1.75, 1.5, 0.34, 26), 0x3a3f46), piece(rod(1.6, 1.6, 0.06, 26), 0x23262b, { at: [0, 0.16, 0] }), piece(new THREE.TorusGeometry(1.75, 0.07, 6, 30), 0x8d97a2, { at: [0, 0.17, 0], turn: [Math.PI / 2, 0, 0] }), piece(box(2.2, 0.16, 0.36), 0xd63d2e, { at: [2.7, 0.14, 0.3], turn: [0, -0.1, 0.08] })), [0, 0.12, 0]),
+      solid(piece(rod(0.55, 0.55, 0.05, 12), 0xffffff, { at: [-0.95, 0.35, 0.7] }), piece(ball(0.22, 1), 0xffb52a, { at: [-0.95, 0.4, 0.7], size: [1, 0.6, 1] }), piece(box(0.75, 0.06, 0.22), 0xc0392b, { at: [0.95, 0.35, 0.85], turn: [0, 0.4, 0] }), piece(box(0.75, 0.07, 0.07), 0xffd9c0, { at: [0.95, 0.36, 0.85], turn: [0, 0.4, 0] })),
+      bright(...[-0.9, -0.3, 0.3, 0.9].flatMap((x) => flame(x, 1.35 - Math.abs(x) * 0.3, 0.42, -0.1))), smoke(0.6, 1.4, -0.4), smoke(-0.7, 1.25, -0.5),
+    );
+    return { rays: [0xffb648, 0xffc766], floor: 0x7a5a48, eyes: 'dizzy', skin: 0xd99a52 };
+  },
+  /** With a towel on his head, as if he had booked this. */
+  steam: (me, props) => {
+    me.root.position.set(0, 0.62, 0);
+    const puffs = Array.from({ length: 12 }, (_, i) => piece(ball(0.3 + (i % 3) * 0.1, 1), i % 2 ? 0xffffff : 0xe6eff4, { at: [Math.sin(i * 2.1) * 1.75, 0.45 + ((i * 5) % 12) * 0.18, -0.6 - (i % 2) * 0.4] }));
+    props.add(
+      put(solid(piece(rod(1.25, 1.15, 0.7, 22), 0xd9a566), piece(rod(1.3, 1.3, 0.1, 22), 0xa9683a, { at: [0, 0.32, 0] }), piece(rod(1.21, 1.18, 0.1, 22), 0xa9683a, { at: [0, -0.18, 0] })), [0, 0.32, 0]), solid(...puffs),
+      put(solid(piece(ball(0.3, 1), 0xffffff, { size: [1.15, 0.6, 1.1] }), piece(box(0.6, 0.09, 0.12), 0x58b4ff, { at: [0, -0.02, 0.27] }), piece(ball(0.13, 1), 0xf4f7fa, { at: [0, 0.2, 0] })), [0.02, 1.6, 0.36], [0.1, 0, 0.1]),
+      ...[-1.55, 1.6].map((x) => put(solid(piece(ball(0.36, 1), 0xfffaf0, { size: [1, 0.75, 1] }), piece(ball(0.1, 0), 0xfffaf0, { at: [0, 0.27, 0] }), ...[0, 1, 2, 3, 4].map((i) => piece(box(0.03, 0.2, 0.03), 0xe6d8c0, { at: [Math.cos(i * 1.25) * 0.2, 0.17, Math.sin(i * 1.25) * 0.2] }))), [x, 0.3, 0.6])),
+    );
+    return { rays: [0x9ad4e0, 0xb0e0ea], floor: 0xe9d2a6, eyes: 'dizzy', skin: 0xf08a72 };
+  },
+  /** On the scale, with a price. */
+  market: (me, props) => {
+    me.root.position.set(0, 0.98, 0);
+    me.pose.strength = 0.8;
+    props.add(
+      solid(
+        piece(box(1.3, 0.6, 1), 0xe0402c, { at: [0, 0.3, 0] }), piece(rod(0.27, 0.27, 0.08, 16), CREAM, { at: [0, 0.32, 0.5], turn: [Math.PI / 2, 0, 0] }), piece(box(0.03, 0.22, 0.04), 0x1a120c, { at: [0.05, 0.38, 0.56], turn: [0, 0, -0.5] }),
+        piece(rod(1.05, 0.9, 0.12, 20), 0xc9d3dc, { at: [0, 0.68, 0] }), piece(box(5, 0.5, 2), wood, { at: [0, -0.2, -0.2] }),
+        ...Array.from({ length: 8 }, (_, i) => piece(ball(0.27, 1), [0xffd23c, 0xe0402c, 0x5fae3c][i % 3], { at: [(i < 4 ? -1.9 : 1.35) + (i % 4 % 2) * 0.5, 0.25 + Math.floor((i % 4) / 2) * 0.3, 0.2 + (i % 2) * 0.2] })),
+      ),
+      put(solid(piece(box(0.95, 0.55, 0.04), CREAM), piece(box(0.6, 0.09, 0.05), 0xe0402c, { at: [0, 0.1, 0] }), piece(box(0.4, 0.07, 0.05), 0xe0402c, { at: [0, -0.1, 0] })), [1.05, 1.62, 0.2], [0, 0, -0.14]),
+      put(solid(bangus()), [-1.65, 1.9, -0.3], [0, 0.3, 0.05], 0.62), put(solid(bangus()), [1.85, 2.05, -0.7], [0, -0.3, -0.05], 0.55),
+    );
+    return { rays: [0x4fa87a, 0x62b98b], floor: 0x8f9490, eyes: 'shocked' };
+  },
+  /** The mark will stay for a week. */
+  tsinelas: (me, props) => {
+    me.root.position.set(-0.1, 0.62, 0);
+    me.body.rotation.z = -0.35;
+    me.head.rotation.z = -0.3;
+    props.add(
+      put(solid(tsinelas()), [0.72, 1.5, 0.35], [0.1, -0.5, 0.9], 1), put(solid(tsinelas()), [-1.6, 0.25, 0.7], [1.45, 0, 0.5], 0.8), put(solid(vendor()), [1.75, 1.5, -1.1], [0, -0.6, 0], 0.78), stars(-0.3, 1.8, 0.4),
+      put(bright(...[-0.5, 0, 0.5].map((turn) => piece(box(0.07, 0.36, 0.04), 0xffffff, { at: [Math.sin(-turn) * 0.5, Math.cos(turn) * 0.5, 0], turn: [0, 0, turn] }))), [0.25, 1.75, 0.6], [0, 0, -0.9]),
+    );
+    return { rays: [0x3fa6d6, 0x55b5e0], eyes: 'dizzy' };
+  },
+  /** On the hood, next to the horses. */
+  traffic: (me, props) => {
+    me.root.position.set(0, 1.46, 0.35);
+    me.root.scale.set(1.15, 1.05, 0.55);
+    me.body.rotation.z = 0.25;
+    me.pose.strength = 1;
+    props.add(put(solid(jeepney()), [0, 1, -0.7], [0, 0, 0], 1.02), put(solid(trafficCone()), [-1.65, 0.45, 0.5], [0, 0, 0.15], 0.8), put(solid(trafficCone()), [1.7, 0.42, 0.6], [0, 0, -0.9], 0.8),
+      solid(piece(box(7, 0.04, 0.2), 0xffc93c, { at: [0, 0.02, 1.3] })), stars(0, 2.3, 0.2));
+    return { rays: [0xe89a5a, 0xf2ac6c], floor: 0x4f5157, eyes: 'dizzy' };
+  },
+  /** An apple for him, too. */
+  lechon: (me, props) => {
+    onHisBack(me, 0.62);
+    props.add(
+      put(solid(...Array.from({ length: 9 }, (_, i) => piece(ball(0.5, 1), i % 2 ? 0x5fae3c : 0x86c95a, { at: [-1.6 + i * 0.4, 0.1, (i % 2) * 0.5 - 0.1], size: [1.2, 0.3, 1.6], turn: [0, i, 0] }))), [0, 0.05, 0.1]), put(solid(lechon()), [-0.95, 1.95, -0.7], [0.1, 0.5, 0.08], 0.7),
+      solid(piece(rod(0.07, 0.07, 5.4, 8), 0x8fc04a, { at: [0, 0.62, 0], turn: [0, 0, Math.PI / 2] }), piece(ball(0.17, 1), 0xe0402c, { at: [-1.02, 0.75, 0.25] }), piece(ball(0.06, 0), 0x4d9a34, { at: [-1, 0.93, 0.25] })), stars(0.95, 1.4, 0.3, 0.45),
+      ...[0xff4f6d, 0xffd23c, 0x3fd0ff, 0x7be86a, 0xff8a2e, 0xc06bff, 0xff4f6d].map((color, i) => put(bright(piece(cone(0.17, 0.4, 3), color, { size: [1, 1, 0.2] })), [-1.9 + i * 0.63, 2.62 - Math.sin((i / 6) * Math.PI) * 0.16, -0.9], [Math.PI, 0, 0])),
+    );
+    return { rays: [0xc0503a, 0xd0624a], floor: 0x8a5a34, eyes: 'dizzy', skin: 0xd0803a };
+  },
+  /** Oooh. Aaah. */
+  kwitis: (me, props) => {
+    me.root.position.set(0, 1.05, 0.2);
+    me.pose.strength = 1;
+    me.body.rotation.z = -0.2;
+    const spark = (x: number, y: number, color: number, size: number) => put(bright(...Array.from({ length: 12 }, (_, i) => piece(cone(0.05, 0.5, 3), i % 2 ? color : 0xfff6c4, { at: [Math.cos(i * Math.PI / 6) * 0.5, Math.sin(i * Math.PI / 6) * 0.5, 0], turn: [0, 0, i * Math.PI / 6 - Math.PI / 2] }))), [x, y, -0.8], [0, 0, 0], size);
+    props.add(spark(-1.35, 2, 0xff5a7a, 1), spark(1.45, 1.7, 0x5ae0ff, 1.15), spark(0.1, 1.15, 0xffc83c, 2.4), put(new THREE.Mesh(kwitis(), glow), [1.05, 0.55, 0.4], [0, 0, 0.9], 0.45), put(new THREE.Mesh(kwitis(), glow), [-1.1, 0.5, 0.4], [0, 0, 2.2], 0.42), smoke(0.45, 1.85, 0.1));
+    return { rays: [0x3a2a6a, 0x46347c], floor: 0x2c2450, eyes: 'shocked', skin: 0x4a3c44 };
+  },
+  /** He is the biggest flag of them all. */
+  string: (me, props) => {
+    me.root.position.set(0, 1.35, 0);
+    me.root.rotation.z = Math.PI - 0.25;
+    me.pose.strength = 0.5;
+    const line = (y: number, tilt: number, seed: number) => put(solid(piece(rod(0.035, 0.035, 6, 5), CREAM, { turn: [0, 0, Math.PI / 2] }), ...Array.from({ length: 13 }, (_, i) => piece(cone(0.17, 0.42, 3), [0xff4f6d, 0xffd23c, 0x3fd0ff, 0x7be86a, 0xff8a2e, 0xc06bff][(i + seed) % 6], { at: [-2.4 + i * 0.4, -0.22, 0], turn: [Math.PI, 0, 0], size: [1, 1, 0.2] }))), [0, y, 0.45], [0, 0, tilt]);
+    props.add(line(2.2, 0.04, 0), line(1.35, -0.16, 2), line(0.85, 0.2, 4), stars(0.05, 0.4, 0.4));
+    return { rays: [0xe87ab0, 0xf08fc0], floor: 0x6a4a8a, eyes: 'dizzy' };
+  },
+  /** Now he is on paper too. */
+  drawing: (me, props) => {
+    me.root.position.set(0.05, 1.15, 0.05);
+    me.root.scale.set(1.25, 1.25, 0.12);
+    me.pose.strength = 0.6;
+    props.add(
+      put(solid(piece(box(4, 3, 0.08), 0xfffdf4), ...[-1.1, -0.75, -0.4, -0.05, 0.3, 0.65, 1, 1.3].map((y) => piece(box(4, 0.02, 0.1), 0xb4d4f0, { at: [0, y, 0] })), piece(box(0.03, 3, 0.1), 0xf29a9a, { at: [-1.6, 0, 0] })), [0, 1.2, -0.35], [0, 0, 0.03]),
+      put(solid(doodle()), [1.4, 1.75, -0.1], [0, -0.3, 0.1], 0.5), put(solid(paperPlane()), [-1.35, 1.95, 0.1], [0.3, 0.9, 0.2], 0.45),
+      ...WAX.slice(0, 4).map((color, i) => put(solid(piece(rod(0.13, 0.13, 1.1, 10), color), piece(cone(0.13, 0.28, 10), color, { at: [0, 0.68, 0] }), piece(rod(0.137, 0.137, 0.07, 10), 0x3a3a48, { at: [0, 0.35, 0] })), [-1.4 + i * 0.95, 0.14, 0.95 + (i % 2) * 0.15], [0, 0.4 + i * 0.7, Math.PI / 2])),
+      put(solid(...[0, 1, 2, 3, 4, 5].map((i) => piece(box(0.55, 0.045, 0.03), 0xf2695c, { at: [-0.95 + (i % 2) * 0.12, 0.75 - i * 0.09, -0.26], turn: [0, 0, i % 2 ? 0.45 : -0.45] }))), [0, 0, 0]),
+    );
+    return { rays: [0xa9dcf6, 0xbde6fa], floor: 0xd9a066, eyes: 'dizzy' };
+  },
+  /** They have met. */
+  echo: (me, props) => {
+    me.root.position.set(-0.55, 0.78, 0.1);
+    me.root.rotation.y += 0.9;
+    me.body.rotation.z = 0.2;
+    props.add(put(new THREE.Mesh(echo(), glow), [0.85, 0.98, 0.05], [0, 1.9, -0.2], 0.92), put(new THREE.Mesh(echo(), clearGlow), [1.6, 1.5, -0.7], [0, 1.7, -0.35], 0.75), stars(0.1, 1.95, 0.3),
+      put(solid(piece(rod(0.55, 0.55, 0.12, 20), 0xf4ead0, { turn: [Math.PI / 2, 0, 0] }), piece(new THREE.TorusGeometry(0.55, 0.07, 6, 22), GOLD), piece(box(0.05, 0.36, 0.05), 0x2b1c12, { at: [0, 0.15, 0.09] }), piece(box(0.05, 0.28, 0.05), 0x2b1c12, { at: [-0.12, 0.02, 0.09], turn: [0, 0, 1.4] })), [-1.55, 1.95, -0.6], [0, 0.3, 0.15]));
+    return { rays: [0xc9a06a, 0xd6b07c], floor: 0x9a7450, eyes: 'dizzy' };
   },
   /** The worker regrets nothing. */
   wrench: (me, props) => {

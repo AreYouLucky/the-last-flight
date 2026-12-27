@@ -63,6 +63,8 @@ section {
 [data-screen='missions'] #missions,
 [data-screen='more'] #more,
 [data-screen='profile'] #profile,
+[data-screen='pages'] #pages,
+[data-screen='race'] #race,
 [data-screen='paused'] #paused,
 [data-screen='ending'] #story,
 [data-screen='ready'] #hud,
@@ -323,21 +325,119 @@ button:focus-visible {
   width: 240px;
 }
 
-/* Quieter than the big button above it. */
-#to-daily {
-  width: 240px;
-  min-height: 44px;
-  padding-block: 7px;
+/* Fly, and the daily flight next to it. */
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 104px;
+  gap: 7px;
+  width: 100%;
 }
 
-#to-daily::before {
-  content: '';
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  margin: 0 9px 2px 0;
+#title .modes .primary {
+  width: 100%;
+  margin: 0;
+}
+
+#to-daily {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  padding: 4px;
+  font-size: 15px;
+  line-height: 1.1;
+}
+
+#to-daily svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The boss rush, with three of those who wait there. */
+#to-rush {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0 8px;
+  width: 100%;
+  min-height: 68px;
+  padding: 7px 8px 7px 18px;
+  border: 2px solid #ff7a4a;
+  background: linear-gradient(100deg, #b3321f, #5a1626 75%);
+  text-align: left;
+  overflow: hidden;
+}
+
+#to-rush:hover {
+  background: linear-gradient(100deg, #c93c26, #6d1c2f 75%);
+}
+
+#to-rush strong {
+  align-self: end;
+  font: 400 23px/1.1 'Caprasimo', serif;
+}
+
+#rush-line {
+  align-self: start;
+  font-weight: 500;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.faces {
+  display: flex;
+  grid-area: 1 / 2 / 3 / 3;
+}
+
+[data-boss] {
   border-radius: 50%;
-  background: var(--brass);
+  background: #7a3a3a center / cover;
+}
+
+.faces i {
+  width: 50px;
+  height: 50px;
+  border: 2px solid #ffd9a0;
+}
+
+.faces i + i {
+  margin-left: -10px;
+}
+
+/* The one in the middle is in front. */
+.faces i:nth-child(2) {
+  z-index: 1;
+  scale: 1.12;
+}
+
+/* Everyone who waits in the boss rush. */
+#rush-faces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+#rush-faces i {
+  /* Seven next to each other, also on a small phone. */
+  width: min(39px, (100% - 36px) / 7);
+  aspect-ratio: 1;
+  box-shadow: 0 0 0 2px rgb(255 122 74 / 0.75);
+}
+
+#rush-best {
+  color: #ffd766;
+  font-weight: 700;
+}
+
+#rush-best:empty {
+  display: none;
 }
 
 /* The four places to go, as one row of small buttons with a picture on top. */
@@ -424,6 +524,12 @@ button:focus-visible {
 #power[data-kind='tiny'] { --power: #2c7d22; }
 #power[data-kind='corn'] { --power: #5f7a10; }
 #power[data-kind='lantern'] { --power: #7a5230; }
+#power:is([data-kind='bomb'], [data-kind='rocket'], [data-kind='chili'], [data-kind='tilaok']) { --power: #b8321a; }
+#power:is([data-kind='boomerang'], [data-kind='boots']) { --power: #14795f; }
+#power:is([data-kind='eggshell'], [data-kind='decoy'], [data-kind='hook']) { --power: #7a5230; }
+#power:is([data-kind='hatch'], [data-kind='fiesta']) { --power: #b02a86; }
+#power[data-kind='egg'] { --power: #946000; }
+#power:is([data-kind='dizzy'], [data-kind='heavy']) { --power: #4f4660; }
 
 #power:empty {
   display: none;
@@ -661,19 +767,82 @@ button:focus-visible {
 }
 
 #tally,
-#earned,
-#completed {
+#earned {
   line-height: 1.25;
 }
 
+/* How many missions. Which ones is a press away, so a long flight doesn't fill the screen. */
 #completed {
-  max-width: 340px;
-  color: #ffd766;
-  text-wrap: balance;
+  position: relative;
+  margin: 6px 0 2px;
 }
 
-#completed:empty {
-  display: none;
+#completed-count {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  margin: auto;
+  padding: 4px 13px 4px 9px;
+  border-radius: 999px;
+  background: rgb(43 28 18 / 0.72);
+  font-size: 16px;
+}
+
+#completed-count::before {
+  content: '';
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #2f8f57 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 12.500 4 4 8-9' fill='none' stroke='%23fff4dc' stroke-width='3.500' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 88% no-repeat;
+}
+
+#completed-count::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: -4px 2px 0 1px;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+#completed-count[aria-expanded='true']::after {
+  margin-top: 4px;
+  rotate: 225deg;
+}
+
+#completed-list {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  left: 50%;
+  width: max-content;
+  max-width: min(320px, 84vw);
+  max-height: min(208px, 40dvh);
+  padding: 6px 16px;
+  border-radius: 16px;
+  background: #2b1c12;
+  box-shadow: 0 8px 26px rgb(0 0 0 / 0.45);
+  font-size: 17px;
+  line-height: 1.25;
+  text-align: left;
+  text-shadow: none;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #8a6f55 transparent;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  translate: -50%;
+}
+
+#completed-list li {
+  padding: 7px 0;
+}
+
+#completed-list li + li {
+  border-top: 1px solid rgb(255 244 220 / 0.14);
 }
 
 #verdict {
@@ -912,7 +1081,100 @@ button:focus-visible {
   display: none;
 }
 
-#status #guard { background: #2568b5; }
+/* What the round button uses: a picture of it, that heats up while he rides the rocket. */
+#carried #item {
+  background: var(--bark);
+}
+
+#carried #item i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: center / cover;
+}
+
+#carried #item[data-hot] {
+  border-color: transparent;
+  background: conic-gradient(#ff4a1a calc(var(--heat) * 360deg), var(--cream) 0) border-box;
+  animation: blink 0.3s linear infinite alternate;
+}
+
+#carried #item[data-hot] span {
+  right: auto;
+  left: 50%;
+  padding: 0 8px;
+  translate: -50%;
+  white-space: nowrap;
+}
+
+/* The powers he has now, under his hearts. */
+#powers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 132px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#powers:empty {
+  display: none;
+}
+
+#powers li {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  padding: 3px;
+  border-radius: 50%;
+  background: conic-gradient(var(--cream) calc(var(--left) * 360deg), rgb(43 28 18 / 0.55) 0);
+}
+
+#powers i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: center / cover;
+}
+
+#powers b {
+  position: absolute;
+  right: -3px;
+  bottom: -4px;
+  min-width: 17px;
+  padding: 0 3px;
+  border-radius: 9px;
+  background: var(--bark);
+  font: 700 13px/17px 'Alegreya Sans', sans-serif;
+  text-align: center;
+}
+
+#powers b:empty {
+  display: none;
+}
+
+#powers li[data-ending] {
+  animation: blink 0.16s linear infinite alternate;
+}
+
+@keyframes blink {
+  to {
+    opacity: 0.35;
+  }
+}
+
+/* The boss is about to attack: a red edge at the top, for half a second. */
+[data-warned] #hud::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 90px;
+  background: linear-gradient(rgb(255 40 20 / 0.6), transparent);
+  pointer-events: none;
+}
 
 /* Makes the way the phone is held now level flight. Under the other thumb, and only for tilting. */
 #level {
@@ -1047,9 +1309,6 @@ button:focus-visible {
   display: none;
 }
 
-#status #clones {
-  background: #7d4fc4;
-}
 
 #corner {
   position: absolute;
@@ -1089,18 +1348,16 @@ button:focus-visible {
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 20.5 2.9 11.6A5.6 5.6 0 0 1 10.8 3.7L12 4.9 13.2 3.7A5.6 5.6 0 0 1 21.1 11.6Z' fill='%23ff4a4a' stroke='%23fff4dc' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
-#status #slow { background: #3f52c4; }
+
 #status #warp { background: #6a3fb8; }
 #app[data-furious] #status #boss { background: #b3261e; }
+/* Now it can be hit. */
+#app[data-open] #status #boss { background: #2f8f57; }
 /* Drains as he plays it safe, until the row of close calls is over. */
 #status #combo {
   background: linear-gradient(90deg, #a8480a calc(var(--left) * 100%), rgb(43 28 18 / 0.6) 0);
 }
-#status #magnet { background: #c0224c; }
-#status #golden { background: #946000; }
-#status #tiny { background: #2c7d22; }
-#status #corn { background: #5f7a10; }
-#status #lantern { background: #7a5230; }
+
 
 /* Hides the moment one world turns into another. */
 #flash {
@@ -1278,71 +1535,6 @@ button:focus-visible {
   justify-content: flex-end;
 }
 
-/* The shop. */
-#shop h2 {
-  display: flex;
-  justify-content: space-between;
-}
-
-#purse {
-  font: 700 26px/1.2 'Alegreya Sans', sans-serif;
-}
-
-#counters {
-  display: flex;
-  gap: 4px;
-}
-
-/* About three rows at a time, so he stays in view. */
-#wares {
-  max-height: 218px;
-  /* Room for the ring around the one in focus. */
-  margin: -3px;
-  padding: 3px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  scrollbar-width: thin;
-  scrollbar-color: #8a6f55 transparent;
-}
-
-#wares > .choices {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7px;
-}
-
-.ware {
-  position: relative;
-}
-
-.ware .price::before {
-  border-width: 0.18em;
-}
-
-.dots {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-  display: flex;
-}
-
-/* They overlap, so four of them leave room for the price. */
-.dots b + b {
-  margin-left: -5px;
-}
-
-.dots b {
-  width: 16px;
-  height: 16px;
-  border: 2px solid var(--cream);
-  border-radius: 50%;
-}
-
-.item[aria-checked='true'] .dots b {
-  border-color: var(--bark);
-}
-
 #buy {
   background: #2f7a4d;
 }
@@ -1359,11 +1551,6 @@ button:focus-visible {
   background: rgb(255 244 220 / 0.14);
 }
 
-#slots {
-  display: flex;
-  gap: 4px;
-}
-
 .tab {
   flex: 1 1 auto;
   min-height: 44px;
@@ -1377,16 +1564,11 @@ button:focus-visible {
   color: var(--bark);
 }
 
-#items {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 12px;
-  /* The same height on every tab, so the panel doesn't jump. */
-  min-height: 250px;
+#hearts b {
+  font-size: 22px;
+  line-height: 25px;
 }
 
-#items > .choices,
 /* Only the list scrolls, so Fly and Back stay in view. */
 #tracks {
   flex: 0 1 auto;
@@ -1431,12 +1613,19 @@ button:focus-visible {
 
 .colours {
   display: grid;
+  align-content: center;
   gap: 8px;
+  min-width: 0;
+}
+
+#items:has(> .colours) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .colours .choices {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
 }
 
@@ -1458,43 +1647,14 @@ button:focus-visible {
   border-color: var(--cream);
 }
 
-#scores {
-  display: grid;
-  gap: 5px;
-}
-
-#scores div {
-  display: grid;
-  grid-template-columns: 108px 1fr;
-  align-items: center;
-  font-size: 17px;
-}
-
-#scores dd {
-  position: relative;
-  height: 10px;
-  border-radius: 5px;
-  background: linear-gradient(var(--brass) 0 0) 0 / var(--score) 100% no-repeat rgb(255 244 220 / 0.16);
-  overflow: hidden;
-  transition: background-size 0.25s ease-out;
-}
-
-/* Marks where the first kit sits. */
-#scores dd::after {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  left: calc(50% - 1px);
-  width: 2px;
-  background: var(--cream);
-}
-
 #board,
 #music,
 #steering,
 #missions,
 #more,
 #profile,
+#pages,
+#race,
 #paused {
   justify-content: center;
 }
@@ -1572,6 +1732,8 @@ button:focus-visible {
 #missions h2,
 #more h2,
 #profile h2,
+#pages h2,
+#race h2,
 #paused h2 {
   text-align: center;
 }
@@ -1836,19 +1998,11 @@ button:disabled {
     padding: 12px;
   }
 
-  #items {
-    min-height: 176px;
-  }
-
   .item {
     min-height: 54px;
     padding: 4px 12px;
     font-size: 15px;
     line-height: 1.2;
-  }
-
-  #scores {
-    gap: 0;
   }
 }
 
@@ -1871,11 +2025,6 @@ button:disabled {
     font-size: 16px;
   }
 
-  #items {
-    min-height: 152px;
-  }
-
-  #items > .choices,
   #tracks > .choices {
     gap: 4px;
   }
@@ -1883,20 +2032,6 @@ button:disabled {
   .item {
     min-height: 48px;
     padding: 2px 12px;
-  }
-
-  #shop h2 {
-    font-size: 24px;
-    line-height: 1;
-  }
-
-  #purse {
-    font-size: 22px;
-    line-height: 1;
-  }
-
-  #wares > .choices {
-    gap: 4px;
   }
 
   .ware {
@@ -1982,6 +2117,31 @@ button:disabled {
     gap: 8px;
   }
 
+  /* All in one row, and the way to start always in sight. */
+  #rush-faces {
+    flex-wrap: nowrap;
+    gap: 7px;
+  }
+
+  #rush-faces i {
+    width: 30px;
+    height: 30px;
+  }
+
+  #board .panel {
+    gap: 8px;
+    padding-block: 10px;
+  }
+
+  #flights:not(:empty) {
+    min-height: 60px;
+  }
+
+  #flights:not(:empty) ~ #playing-as,
+  #rush-faces:not([hidden]) ~ #daily-note {
+    display: none;
+  }
+
   .tiles button {
     min-height: 56px;
     padding: 5px 0;
@@ -1996,17 +2156,6 @@ button:disabled {
   #more h2,
   #more .to-title {
     grid-column: 1 / -1;
-  }
-
-  #scores {
-    grid-template-columns: 1fr 1fr;
-    column-gap: 14px;
-  }
-
-  #scores div {
-    grid-template-columns: 62px 1fr;
-    font-size: 14px;
-    line-height: 1.3;
   }
 
   .panel .primary {
@@ -2027,8 +2176,7 @@ button:disabled {
   }
 
   #tally,
-  #earned,
-  #completed {
+  #earned {
     font-size: 17px;
     line-height: 1.15;
   }
@@ -2050,5 +2198,540 @@ button:disabled {
 
   #joke {
     font-size: 18px;
+  }
+}
+
+/* The pages he wrote as a chick. */
+#notebook {
+  display: grid;
+  gap: 10px;
+  max-height: min(56vh, 460px);
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+#notebook li {
+  padding: 10px 14px 11px 26px;
+  border-radius: 4px 10px 10px 4px;
+  background:
+    linear-gradient(90deg, transparent 15px, #f29a9a 15px 16px, transparent 16px),
+    repeating-linear-gradient(#fffdf4 0 22px, #b4d4f0 22px 23px);
+  color: #2b1c12;
+  font-size: 16px;
+  line-height: 23px;
+}
+
+#notebook strong {
+  display: block;
+  font: 400 18px/23px 'Caprasimo', serif;
+}
+
+#notebook [data-missing] {
+  opacity: 0.45;
+}
+
+/* Once more, or a friend's turn. */
+#again {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 14px 0 10px;
+}
+
+#summary #again .primary {
+  flex: 0 1 240px;
+  min-width: 0;
+  margin: 0;
+}
+
+#challenge {
+  flex: 1 1 0;
+  padding-inline: 10px;
+}
+
+#again:has(#challenge[hidden]) .primary {
+  flex-basis: 240px;
+}
+
+#race-link {
+  width: 100%;
+  height: 44px;
+  margin-bottom: 10px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--cream);
+  color: var(--bark);
+  font: 500 16px 'Alegreya Sans', sans-serif;
+}
+
+#race .panel {
+  gap: 14px;
+}
+
+#race-about {
+  max-width: 30ch;
+  margin: 0 auto;
+}
+
+@media (max-width: 460px) {
+  #summary #again .primary {
+    flex-basis: 178px;
+    font-size: 24px;
+  }
+}
+
+/* The workshop and the shop: a name and his coins, tabs, cards with pictures. */
+:is(#workshop, #shop) h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  line-height: 1.1;
+}
+
+:is(#funds, #purse) {
+  padding: 4px 13px 4px 9px;
+  border-radius: 999px;
+  background: rgb(255 244 220 / 0.12);
+  font: 700 20px/1.3 'Alegreya Sans', sans-serif;
+}
+
+:is(#slots, #counters) {
+  display: flex;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgb(0 0 0 / 0.24);
+}
+
+:is(#slots, #counters) .tab {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 12px;
+}
+
+#slots .tab {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  min-height: 52px;
+  padding: 4px 0;
+  font-size: 14px;
+  line-height: 1.1;
+}
+
+#slots svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--brass);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#slots .tab[aria-selected='true'] svg {
+  stroke: var(--bark);
+}
+
+/* The same height on every tab, so the panel doesn't jump. */
+#bench {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: 270px;
+}
+
+#items {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+}
+
+:is(#items, #wares) > .choices {
+  display: grid;
+  grid-template-columns: repeat(var(--across, 3), minmax(0, 1fr));
+  gap: 8px;
+}
+
+/* About two rows at a time, so he stays in view. */
+#wares {
+  max-height: 262px;
+  /* Room for the ring around the one in focus. */
+  margin: -4px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+  scrollbar-color: #8a6f55 transparent;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 0;
+  padding: 5px 5px 8px;
+  border: 2px solid transparent;
+  background: rgb(255 244 220 / 0.1);
+  font-weight: 500;
+  font-size: 15px;
+  line-height: 1.1;
+  text-align: center;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.card:hover {
+  background: rgb(255 244 220 / 0.18);
+}
+
+.card:active {
+  transform: scale(0.97);
+}
+
+.card[aria-checked='true'] {
+  border-color: var(--brass);
+  background: rgb(240 181 60 / 0.2);
+}
+
+.card strong {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  font-size: 16px;
+  line-height: 1.05;
+}
+
+.picture {
+  position: relative;
+  width: 100%;
+  height: 80px;
+  border-radius: 9px;
+  background: #6b4c33 center / contain no-repeat;
+  overflow: hidden;
+}
+
+/* In the workshop the picture takes the room that is left, so two rows fit where one does. */
+#items .picture {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  background-size: cover;
+}
+
+#items .card strong {
+  flex: none;
+}
+
+#items .nothing {
+  background: linear-gradient(var(--cream) 0 0) center / 18px 3px no-repeat rgb(0 0 0 / 0.2);
+}
+
+.lock {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  background: rgb(20 12 6 / 0.45) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff4dc' stroke-width='2.200' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.500 11h13v9h-13zM8.500 11V8a3.500 3.500 0 0 1 7 0v3' /%3E%3C/svg%3E") center / 24px no-repeat;
+}
+
+[data-locked] .picture {
+  filter: brightness(0.72) saturate(0.7);
+}
+
+.card[data-locked][aria-checked='true'] .picture {
+  filter: none;
+}
+
+/* A tick on what he has on. */
+.card[data-worn]::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: #2f8f57 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m6 12.500 4 4 8-9' fill='none' stroke='%23fff4dc' stroke-width='3.500' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 88% no-repeat;
+}
+
+:is(#items, #wares) > .choices {
+  padding: 5px 5px 0 0;
+}
+
+.owned {
+  opacity: 0.7;
+}
+
+.card .price {
+  font-size: 16px;
+}
+
+/* One dot for each level. */
+.level {
+  display: flex;
+  gap: 3px;
+  padding: 3px 0 2px;
+}
+
+.level b {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgb(255 244 220 / 0.24);
+}
+
+.level b.on {
+  background: var(--brass);
+}
+
+.picture b:not(.lock) {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  rotate: 45deg;
+  border-radius: 2px;
+}
+
+/* What the chosen one does, and what it costs. */
+#details {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 78px;
+  padding: 8px 8px 8px 13px;
+  border-radius: 14px;
+  background: rgb(0 0 0 / 0.24);
+}
+
+#details-text {
+  flex: 1;
+  font-size: 16px;
+  line-height: 1.18;
+}
+
+#details-text strong {
+  display: block;
+  font-size: 18px;
+}
+
+#details em,
+#scores em {
+  color: #8fdc9f;
+  font-style: normal;
+  font-weight: 700;
+}
+
+#details em {
+  display: block;
+}
+
+#details em.missing,
+#scores em.missing {
+  color: #ffb08a;
+}
+
+#upgrade {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-width: 104px;
+  min-height: 60px;
+  padding: 6px 12px;
+  background: #2f7a4d;
+  line-height: 1.15;
+}
+
+#upgrade:hover:enabled {
+  background: #38905b;
+}
+
+#upgrade:disabled {
+  background: rgb(255 244 220 / 0.14);
+}
+
+/* How he flies. */
+#scores {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 18px;
+}
+
+#scores div {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  align-items: center;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+#scores dd:not(.lives dd) {
+  position: relative;
+  height: 9px;
+  border-radius: 5px;
+  background:
+    linear-gradient(var(--brass) 0 0) 0 / var(--score) 100% no-repeat,
+    linear-gradient(var(--change, var(--brass)) 0 0) 0 / var(--next) 100% no-repeat rgb(255 244 220 / 0.16);
+  overflow: hidden;
+  transition: background-size 0.25s ease-out;
+}
+
+#scores [data-change='better'] {
+  --change: #6fd487;
+}
+
+#scores [data-change='worse'] {
+  --change: #e8644a;
+}
+
+/* Marks where the first kit sits. */
+#scores dd:not(.lives dd)::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--cream);
+}
+
+.lives dd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+.lives dd::before {
+  content: '';
+  width: 17px;
+  height: 16px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 20.500 2.900 11.600A5.600 5.600 0 0 1 10.800 3.700L12 4.900 13.200 3.700A5.600 5.600 0 0 1 21.100 11.600Z' fill='%23ff4a4a'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  :is(#workshop, #shop) .panel {
+    gap: 9px;
+    padding: 12px;
+  }
+}
+
+/* Phones held sideways, and short screens. */
+@media (max-height: 700px) {
+  .picture {
+    height: 58px;
+  }
+
+  #bench {
+    gap: 6px;
+    height: 226px;
+  }
+
+  #wares {
+    max-height: 206px;
+  }
+
+  #details {
+    min-height: 68px;
+    padding-block: 5px;
+  }
+}
+
+@media (max-height: 520px) {
+  /* The coins go next to the tabs, and the name of the screen makes room. */
+  :is(#workshop, #shop) .panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    width: min(56%, 480px);
+  }
+
+  :is(#workshop, #shop) .panel > * {
+    grid-column: 1 / -1;
+  }
+
+  :is(#workshop, #shop) .panel > :is(#slots, #counters) {
+    grid-area: 1 / 1;
+  }
+
+  :is(#workshop, #shop) .panel > h2 {
+    grid-area: 1 / 2;
+    font-size: 0;
+  }
+
+  #slots .tab {
+    min-height: 36px;
+    font-size: 0;
+  }
+
+  #bench {
+    height: min(206px, 100dvh - 190px);
+  }
+
+  #details {
+    min-height: 60px;
+  }
+
+  #details-text,
+  #details-text strong {
+    font-size: 15px;
+  }
+
+  #upgrade {
+    min-height: 48px;
+  }
+
+  #items > .choices {
+    gap: 6px;
+  }
+
+  #items .card {
+    padding-bottom: 5px;
+  }
+
+  #items .card strong {
+    font-size: 15px;
+  }
+
+  #wares {
+    max-height: 210px;
+  }
+
+  #shop .picture {
+    height: 52px;
+  }
+
+  #scores {
+    grid-template-columns: repeat(3, 1fr);
+    column-gap: 12px;
+  }
+
+  #scores div {
+    grid-template-columns: 56px 1fr;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+}
+
+/* Small phones held upright: the coins go to the top corner, so he stays in view. */
+@media (max-height: 700px) and (orientation: portrait) {
+  :is(#workshop, #shop) h2 {
+    position: absolute;
+    top: var(--top);
+    right: var(--edge);
+    font-size: 0;
+  }
+
+  :is(#funds, #purse) {
+    background: rgb(43 28 18 / 0.72);
   }
 }

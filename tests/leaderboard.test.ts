@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { STAGES, TUNING } from '../src/config.ts';
 import { cleanName } from '../src/board.ts';
 import { today } from '../src/flight/daily.ts';
-import { EQUIPMENT, SLOTS } from '../src/flight/equipment.ts';
+import { BOARD_SLOTS, EQUIPMENT, FIRST_KIT, handlingOf } from '../src/flight/equipment.ts';
 import { openDatabase } from '../supabase/local.ts';
 
 let db: PGlite;
@@ -26,7 +26,7 @@ before(async () => {
   db = await openDatabase();
 });
 beforeEach(async () => {
-  await db.exec('reset role; truncate public.flights, public.daily_flights; set role anon;');
+  await db.exec('reset role; truncate public.flights, public.daily_flights, public.rush_flights, public.challenges; set role anon;');
 });
 
 test('a player keeps one row with their best flight', async () => {
@@ -65,6 +65,8 @@ test('flights saved before there were points keep their place', async () => {
   assert.deepEqual((await old.query('select name, points, metres from public.flights')).rows, saved);
   await old.exec(await read('20261225120000_daily.sql'));
   assert.deepEqual((await old.query('select name, points, metres from public.flights')).rows, saved);
+  await old.exec(await read('20261227000000_rush_and_races.sql'));
+  assert.deepEqual((await old.query('select name, points, metres from public.flights')).rows, saved);
 });
 
 test('visitors cannot write to the table or read the secret player ids', async () => {
@@ -86,7 +88,7 @@ test('impossible flights and bad names are refused', async () => {
   await assert.rejects(submit(ANA, 'Ana', 5000, 20), /impossible_flight/);
   await assert.rejects(submit(ANA, 'Ana', 0, 20), /impossible_flight/);
   // More points than there are coins for, or fewer than the distance.
-  await assert.rejects(submit(ANA, 'Ana', 25_000, 60, 'canvas', 1000), /impossible_flight/);
+  await assert.rejects(submit(ANA, 'Ana', 61_000, 60, 'canvas', 1000), /impossible_flight/);
   assert.equal(await submit(BEN, 'Ben', 30_000, 130, 'canvas', 7000), 1, 'a great flight through every stage');
   await db.exec('reset role; truncate public.flights; set role anon;');
   await assert.rejects(submit(ANA, 'Ana', 500, 60, 'canvas', 1000), /impossible_flight/);
@@ -113,13 +115,16 @@ test('a flood of new players is slowed down, but known players can still save', 
 });
 
 test('the database knows every item, and no equipment beats its speed limit', async () => {
-  for (const slot of SLOTS) {
+  for (const slot of BOARD_SLOTS) {
     const { rows } = await db.query<{ rule: string }>(
       `select pg_get_constraintdef(oid) as rule from pg_constraint where conname = 'flights_${slot}_check'`,
     );
     for (const item of EQUIPMENT[slot]) assert.match(rows[0].rule, new RegExp(`'${item.id}'`));
   }
-  const fastest = SLOTS.reduce<number>((speed, slot) => speed * Math.max(...EQUIPMENT[slot].map((item) => item.effects.speed ?? 1)), TUNING.difficulty.speed.end * TUNING.firework.speed * Math.max(...STAGES.map((stage) => stage.speed * stage.fastest)));
+  // Every item at its best level.
+  const levels = Object.fromEntries(BOARD_SLOTS.flatMap((slot) => EQUIPMENT[slot].map(({ id }) => [id, TUNING.upgrades.most])));
+  const speed = handlingOf({ ...FIRST_KIT, wings: 'swallow', engine: 'kettle', levels }).speed;
+  const fastest = speed * TUNING.difficulty.speed.end * TUNING.firework.speed * Math.max(...STAGES.map((stage) => stage.speed * stage.fastest));
   assert.ok(fastest <= 130, `the fastest kit flies ${fastest} m/s`);
 });
 
@@ -147,7 +152,7 @@ test('every day has its own leaderboard, with one row for each player', async ()
 
 test('the daily leaderboard is as safe as the normal one', async () => {
   for (const day of [dayAt(-2), dayAt(1), null]) await assert.rejects(submitDaily(ANA, 'Ana', 500, day as string), /day_over/);
-  await assert.rejects(submitDaily(ANA, 'Ana', 25_000, today(), 1000), /impossible_flight/);
+  await assert.rejects(submitDaily(ANA, 'Ana', 61_000, today(), 1000), /impossible_flight/);
   await assert.rejects(submitDaily(ANA, '<b>', 500), /bad_name/);
   await submitDaily(ANA, 'Ana', 500);
   for (const query of [
@@ -163,4 +168,65 @@ test('daily: a flood of new players is slowed down', async () => {
   for (let i = 0; i < 40; i++) await submitDaily(id(i), `Bot ${i}`, 100 + i);
   await assert.rejects(submitDaily(id(99), 'Bot 99', 100), /too_busy/);
   assert.equal(await submitDaily(id(0), 'Bot 0', 5000), 1);
+});
+
+async function submitRush(player: string, name: string, seconds: number, wings = 'canvas'): Promise<number> {
+  const { rows } = await db.query<{ place: number }>('select public.submit_rush($1, $2, $3, $4) as place', [player, name, seconds, wings]);
+  return rows[0].place;
+}
+
+test('boss rush: the fastest time wins, and a slower one changes nothing but the name', async () => {
+  assert.equal(await submitRush(ANA, 'Ana', 412.345), 1);
+  assert.equal(await submitRush(BEN, 'Ben', 390, 'swallow'), 1);
+  assert.equal(await submitRush(ANA, 'Ana R', 500, 'albatross'), 2);
+  const rows = async () => (await db.query('select name, seconds::float as seconds, wings from public.rush_flights order by seconds')).rows;
+  assert.deepEqual(await rows(), [{ name: 'Ben', seconds: 390, wings: 'swallow' }, { name: 'Ana R', seconds: 412.35, wings: 'canvas' }]);
+  assert.equal(await submitRush(ANA, 'Ana R', 380, 'albatross'), 1);
+  assert.equal((await rows()).length, 2);
+});
+
+test('the boss rush board is as safe as the others', async () => {
+  for (const seconds of [0, 59, 4000]) await assert.rejects(submitRush(ANA, 'Ana', seconds), /impossible_flight/);
+  await assert.rejects(submitRush(ANA, '<b>', 400), /bad_name/);
+  await assert.rejects(submitRush(ANA, 'Ana', 400, 'rocket'), /check constraint/);
+  await submitRush(ANA, 'Ana', 400);
+  for (const query of [
+    `insert into public.rush_flights (player, name, seconds, wings) values ('${BEN}', 'Ben', 61, 'canvas')`,
+    'update public.rush_flights set seconds = 61',
+    'delete from public.rush_flights',
+    'select player from public.rush_flights',
+  ]) await assert.rejects(db.query(query), /permission denied/, query);
+});
+
+const PACKED = 'Ab_-9'.repeat(40);
+const make = async (player: string, name = 'Ana', points = 1234, flight = PACKED) =>
+  (await db.query<{ id: string }>('select public.make_challenge($1, $2, $3, $4) as id', [player, name, points, flight])).rows[0].id;
+const open = async (id: string) => (await db.query<{ race: unknown }>('select public.open_challenge($1) as race', [id])).rows[0].race;
+
+test('a race can be opened with its link, and with nothing else', async () => {
+  const id = await make(ANA);
+  assert.match(id, /^[a-z0-9]{10}$/);
+  assert.deepEqual(await open(id), { name: 'Ana', points: 1234, flight: PACKED });
+  assert.equal(await open('nothing000'), null);
+  for (const query of ['select id from public.challenges', 'select * from public.challenges', 'delete from public.challenges', 'update public.challenges set points = 1']) {
+    await assert.rejects(db.query(query), /permission denied/, query);
+  }
+  await assert.rejects(make(ANA, '<b>'), /bad_name/);
+  for (const flight of ['short', 'x'.repeat(60_001), '<script>alert(1)</script>....']) await assert.rejects(make(ANA, 'Ana', 1234, flight), /check constraint/);
+  await assert.rejects(make(ANA, 'Ana', 0), /check constraint/);
+});
+
+test('races don\'t fill up the database', async () => {
+  const ids: string[] = [];
+  for (let i = 0; i < 12; i++) ids.push(await make(ANA));
+  await db.exec('reset role');
+  assert.equal((await db.query('select id from public.challenges')).rows.length, 10);
+  await db.exec("update public.challenges set made_at = now() - interval '91 days'");
+  await db.exec('set role anon');
+  const fresh = await make(BEN, 'Ben');
+  await db.exec('reset role');
+  assert.deepEqual((await db.query('select id from public.challenges')).rows, [{ id: fresh }]);
+  await db.exec('set role anon');
+  for (let i = 0; i < 39; i++) await make(`00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+  await assert.rejects(make(ANA), /too_busy/);
 });

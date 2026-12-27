@@ -1,21 +1,26 @@
 import * as THREE from 'three';
 import type { Obstacle } from '../flight/course.ts';
-import type { Cob } from '../flight/flight.ts';
-import { type Pickup, TIMED, type Timed } from '../flight/pickups.ts';
+import type { Cob, Flight } from '../flight/flight.ts';
+import { LASTING, type Lasting, type Pickup } from '../flight/pickups.ts';
 import type { Conditions } from '../flight/weather.ts';
 import { Chicken } from './chicken.ts';
+import { TUNING } from '../config.ts';
 import type { Boss } from '../flight/bosses.ts';
 import { BossView } from './bosses.ts';
 import { Eagle } from './eagle.ts';
 import { Beings } from './beings.ts';
 import { Flyers } from './flyers.ts';
+import { Shadow } from './shadow.ts';
+import { Gadgets } from './gadgets.ts';
 import { Gates } from './gates.ts';
+import { GhostView } from './ghost.ts';
 import { Hazards } from './hazards.ts';
 import { Obstacles } from './obstacles.ts';
 import { Particles } from './particles.ts';
+import { QUALITIES, Quality, firstLevel } from './quality.ts';
 import { POWER_COLORS, Pickups, swordShape } from './pickups.ts';
 import { type Journey, PortalView } from './portal.ts';
-import { AIRS, RealmScenery } from './realms.ts';
+import { RealmScenery, airOf } from './realms.ts';
 import { Scenery, groundHeight } from './scenery.ts';
 import { PALETTE, ball, bend, box, cone, damp, piece, rod, sheet, solid } from './shapes.ts';
 import { WeatherView } from './weather.ts';
@@ -91,6 +96,7 @@ export class Stage {
   /** The two clones beside him, while they last. */
   readonly clones = [new Chicken(), new Chicken()];
   readonly particles = new Particles();
+  readonly quality = new Quality(firstLevel({ cores: navigator.hardwareConcurrency, memory: (navigator as { deviceMemory?: number }).deviceMemory }));
   readonly workshop = new Workshop();
   readonly flock = new Flock();
   /** 1 on wide screens. Larger on narrow ones, to step back and fit the same picture. */
@@ -103,18 +109,13 @@ export class Stage {
   private readonly obstacles = new Obstacles();
   private readonly flyers = new Flyers();
   private readonly hazards = new Hazards();
-  /** Every boss, and as many of it as can come at once. */
-  private readonly bosses: Record<Boss, (Eagle | BossView)[]> = {
-    eagle: [new Eagle(0), new Eagle(1)],
-    dragon: [new BossView('dragon')],
-    medusa: [new BossView('medusa')],
-    aliens: [0, 1, 2].map((i) => new BossView('aliens', i)),
-    yeti: [new BossView('yeti')],
-    zeus: [new BossView('zeus')],
-    poseidon: [new BossView('poseidon')],
-    nomads: [new BossView('nomads')],
-  };
+  /** The bosses he has met. Each is made when it first comes in sight. */
+  private readonly bosses: Partial<Record<Boss, (Eagle | BossView)[]>> = {};
+  private readonly shadows = new Map<Eagle | BossView, Shadow>();
   private readonly pickups = new Pickups();
+  readonly gadgets = new Gadgets();
+  /** The one he races against. */
+  readonly rival = new GhostView();
   private readonly gates = new Gates();
   private readonly beings = new Beings();
   private readonly portals = new PortalView();
@@ -134,7 +135,7 @@ export class Stage {
   ));
   private powerAge = 1;
   /** A thin ring around him for each power that lasts, in its colour. */
-  private readonly auras = TIMED.map((power) => {
+  private readonly auras = LASTING.map((power) => {
     const aura = new THREE.Mesh(
       new THREE.TorusGeometry(1, 0.022, 5, 44),
       new THREE.MeshBasicMaterial({ color: POWER_COLORS[power], transparent: true, depthWrite: false, fog: false }),
@@ -188,7 +189,7 @@ export class Stage {
     this.streaks.frustumCulled = false;
     for (let i = 0; i < STREAKS; i++) this.streakSpots.push(new THREE.Vector3(0, 0, 100));
 
-    this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group, this.gates.group, this.beings.group, this.portals.group, this.realms.group, ...Object.values(this.bosses).flat().map(({ root }) => root),
+    this.outdoors.add(this.scenery.group, this.meadow, this.obstacles.group, this.flyers.group, this.hazards.group, this.pickups.group, this.gadgets.group, this.gates.group, this.beings.group, this.portals.group, this.rival.root, this.realms.group,
       this.wave, this.sword, this.cut, this.bubble, ...this.rings, ...this.auras, this.glow, this.flock.group, this.streaks, this.weather.group);
     this.scene.add(
       this.outdoors, this.workshop.group, this.chicken.root, ...this.clones.map(({ root }) => root), this.particles.mesh,
@@ -238,7 +239,7 @@ export class Stage {
 
   resize(width: number, height: number): void {
     const aspect = width / height;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, QUALITIES[this.quality.level].pixels));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = aspect;
     this.camera.fov = (aspect < 1 ? 66 : 52) + this.widened;
@@ -246,27 +247,58 @@ export class Stage {
     this.stepBack = aspect < 1 ? Math.min(1.7, 0.72 / aspect) : 1;
   }
 
+  /** Takes the seconds since the last picture, and draws lighter ones if they come too slowly. */
+  keepUp(seconds: number): void {
+    if (!this.quality.watch(seconds)) return;
+    this.sun.castShadow = QUALITIES[this.quality.level].shadows;
+    this.resize(window.innerWidth, window.innerHeight);
+  }
+
   /** Draws what is in his way, and what he can collect. `fighting` is the boss that is after him. */
-  show(obstacles: readonly Obstacle[], pickups: readonly Pickup[], fighting: { kind: Boss; count: number } | null = null, dt = 0, cobs: readonly Cob[] = [], heading = 1): void {
+  show(obstacles: readonly Obstacle[], pickups: readonly Pickup[], fighting: { kind: Boss; count: number } | null = null, dt = 0, cobs: readonly Cob[] = [], heading = 1, flight: Flight | null = null): void {
     this.obstacles.update(obstacles, this.at);
     this.hazards.update(obstacles, this.at, this.time);
     this.flyers.update(obstacles, this.at, this.time, this.hazards);
     this.beings.update(obstacles, this.at, this.time, this.hazards);
-    this.portals.update(obstacles, pickups, this.journey, this.at, this.time);
+    this.portals.update(obstacles, pickups, this.journey, this.at, this.time, flight?.door ? { ...flight.door, share: flight.door.age / TUNING.gun.opens } : null);
+    // Where he may go next is made while it is still far away.
+    const next = pickups.find(({ portal, at }) => portal && at - this.at < 210 && !this.realms.knows(portal.realm));
+    if (next) this.realms.prepare(next.portal!.realm);
     this.pickups.update(pickups, this.at, this.time, cobs);
     this.gates.update(obstacles, this.at, this.time, dt, heading);
+    const coming = obstacles.find(({ boss }) => boss)?.boss?.kind ?? fighting?.kind;
+    if (coming) this.boss(coming);
     for (const [kind, views] of Object.entries(this.bosses)) {
-      views.forEach((view, i) => view.update(obstacles, this.at, this.time, dt, fighting?.kind === kind && i < fighting.count));
+      views.forEach((view, i) => {
+        view.update(obstacles, this.at, this.time, dt, fighting?.kind === kind && i < (kind === 'rival' ? 3 : fighting.count));
+        // A copy of the rival that isn't there has none.
+        this.shadows.get(view)!.under(view.place, view.root.visible && view.figure.scale.x > 0.1);
+      });
     }
+    this.gadgets.update(flight, this.chicken.root.position, fighting ? this.boss(fighting.kind)[0].place : null, this.time, dt, this.hazards);
+  }
+
+  /** A boss, and as many of it as can come at once. */
+  private boss(kind: Boss): (Eagle | BossView)[] {
+    const known = this.bosses[kind];
+    if (known) return known;
+    const views = Array.from({ length: { eagle: 2, aliens: 3, rival: 3 }[kind as string] ?? 1 }, (_, i) => (kind === 'eagle' ? new Eagle(i) : new BossView(kind, i)));
+    for (const view of views) this.shadows.set(view, new Shadow(view.figure));
+    this.outdoors.add(...views.flatMap((view) => [view.root, this.shadows.get(view)!.mesh]));
+    this.bosses[kind] = views;
+    return views;
   }
 
   /** The boss shakes from a hit. */
   flinch(kind: Boss): void {
-    for (const view of this.bosses[kind]) view.flinch();
+    for (const view of this.boss(kind)) view.flinch();
   }
 
   hideBosses(): void {
-    for (const view of Object.values(this.bosses).flat()) view.hide();
+    for (const view of Object.values(this.bosses).flat()) {
+      view.hide();
+      this.shadows.get(view)!.mesh.visible = false;
+    }
   }
 
   /** Sends out a ring from him, into the canyon. */
@@ -301,10 +333,10 @@ export class Stage {
   }
 
   /** Shows which powers he has, and how big he is. `powers` holds the seconds left of each. */
-  power(powers?: Readonly<Record<Timed, number>>, size = 1): void {
+  power(powers?: Readonly<Record<Lasting, number>>, size = 1): void {
     this.size = size;
     let shown = 0;
-    TIMED.forEach((power, i) => {
+    LASTING.forEach((power, i) => {
       const aura = this.auras[i];
       const left = powers?.[power] ?? 0;
       aura.visible = left > 0;
@@ -413,10 +445,10 @@ export class Stage {
       this.workshop.update(dt, this.time);
     } else {
       const realm = this.journey?.realm ?? null;
-      const air = realm ? AIRS[realm] : undefined;
-      if (realm) this.scenery.leave(this.camera);
+      const air = this.journey ? airOf(this.journey) : undefined;
+      if (realm && realm !== 'past') this.scenery.leave(this.camera);
       else this.scenery.update(this.at, dt, this.camera);
-      this.realms.update(realm, this.at, this.time, dt, wind * 44, this.camera.position);
+      this.realms.update(realm, this.at, this.time, dt, wind * 44, this.camera.position, this.journey?.twist);
       this.weather.update(dt, this.conditions, wind * 44, this.camera.position, this.at, air);
       this.daylight.color.copy(air?.light ?? DAYLIGHT);
       this.daylight.groundColor.copy(air?.ground ?? GROUND_LIGHT);

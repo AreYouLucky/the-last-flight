@@ -58,6 +58,8 @@ export class Hazards {
   private readonly foams: THREE.InstancedMesh;
   private readonly lava: THREE.InstancedMesh;
   private readonly bubbles: THREE.InstancedMesh;
+  private readonly steam: THREE.InstancedMesh;
+  private readonly shadows: THREE.InstancedMesh;
 
   constructor() {
     const make = (shape: THREE.BufferGeometry, material: THREE.Material, count: number) => {
@@ -78,11 +80,13 @@ export class Hazards {
     this.foams = make(foam(), glowing(1, 0xffffff, true), 64);
     this.lava = make(burst(0xff5a1a, 0xffd23c), glowing(1, 0xffffff, true), 32);
     this.bubbles = make(foam(0xffb52a, 0xff7a1f), glowing(1, 0xffffff, true), 64);
+    this.steam = make(burst(0xffffff, 0xdfe8ee), glowing(0.85, 0xffffff, true), 32);
+    this.shadows = make(new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2), glowing(0.62, 0x0a2230), 16);
     this.ripples = make(new THREE.RingGeometry(0.8, 1, 18).rotateX(-Math.PI / 2), glowing(0.85, 0xf2ffff), 120);
   }
 
   update(obstacles: readonly Obstacle[], at: number, time: number): void {
-    const meshes = [this.flames, ...this.bolts, this.glows, this.beams, this.rings, this.aims, this.rays, this.ripples, this.bursts, this.foams, this.lava, this.bubbles];
+    const meshes = [this.flames, ...this.bolts, this.glows, this.beams, this.rings, this.aims, this.rays, this.ripples, this.bursts, this.foams, this.lava, this.bubbles, this.shadows, this.steam];
     for (const mesh of meshes) mesh.count = 0;
 
     for (const obstacle of obstacles) {
@@ -92,8 +96,15 @@ export class Hazards {
       const slid = slideAt(obstacle, -z);
       // Ripples spread where piranhas and whales are about to jump.
       obstacle.flyers.forEach((flyer, n) => {
-        if ((flyer.look !== 'piranha' && flyer.look !== 'whale') || -z > 110 || z > 2) return;
-        const wide = flyer.look === 'whale' ? 2.6 : 1;
+        if ((flyer.look !== 'piranha' && flyer.look !== 'whale' && flyer.look !== 'king') || -z > 110 || z > 2) return;
+        const wide = flyer.look === 'piranha' ? 1 : 2.6;
+        if (flyer.look === 'king') {
+          // His shadow, darker and darker.
+          dummy.rotation.set(0, time * 0.7, 0);
+          dummy.position.set(flyer.x, 0.16, z);
+          dummy.scale.set(1.5 + Math.sin(time * 4) * 0.15, 1, 2.5);
+          this.place(this.shadows);
+        }
         for (let i = 0; i < 2; i++) {
           const age = (time * 0.9 + i / 2 + n * 0.37) % 1;
           dummy.rotation.set(0, 0, 0);
@@ -105,6 +116,7 @@ export class Hazards {
       obstacle.bars.forEach((bar, n) => {
         if (bar.look === 'ray') this.ray(bar.ax, bar.r, z, obstacle.struck === true, time, n);
         if (bar.look === 'geyser') this.geyser(bar.ax, bar.r, z, obstacle.struck === true, time, n);
+        if (bar.look === 'steam') this.geyser(bar.ax, bar.r, z, obstacle.struck === true, time, n, this.steam);
         if (bar.look === 'lava') this.geyser(bar.ax, bar.r, z, obstacle.struck === true, time, n, this.lava, this.bubbles);
         if (bar.look === 'bolt') this.bolt(bar.ax, bar.r, z, obstacle.struck === true, time, n);
         if (!bar.burning) return;

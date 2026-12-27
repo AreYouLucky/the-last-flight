@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { type Obstacle, flyerAt } from '../flight/course.ts';
+import { type Flyer, type Obstacle, flyerAt } from '../flight/course.ts';
+import { DEEP, NO_FIRE, fall } from './fall.ts';
 import { isBeing } from './beings.ts';
 import type { Hazards } from './hazards.ts';
 import { PUSH_SECONDS } from './obstacles.ts';
+import { kingShape } from './villains.ts';
 import { whale } from './whale.ts';
 import { PALETTE, ball, bendable, box, cone, join, paint, piece, rod, sheet } from './shapes.ts';
 
@@ -138,6 +140,29 @@ const goblin = () => {
   );
 };
 
+/** A black goblin bomb with a burning fuse. */
+export const bombShape = () => join(
+  piece(ball(0.62, 2), 0x2b2836),
+  piece(ball(0.2, 1), 0x6f6a86, { at: [-0.22, 0.25, 0.48] }),
+  piece(rod(0.2, 0.22, 0.24, 8), 0x8d8799, { at: [0, 0.62, 0] }),
+  piece(rod(0.05, 0.05, 0.4, 5), 0xe9d3a0, { at: [0.08, 0.86, 0], turn: [0, 0, -0.4] }),
+  ...[-1, 1].map((side) => piece(box(0.62, 0.14, 0.06), 0xffe45c, { at: [0, -0.05, 0.6], turn: [0, 0, side * Math.PI / 4] })),
+);
+
+/** One of the witch's shots: a star that spins. */
+export const hexShape = () => join(
+  piece(ball(0.42, 1), 0xd46bff),
+  piece(ball(0.26, 1), 0xffe6ff, { at: [0, 0, 0.26] }),
+  ...[0, 1, 2, 3, 4, 5].map((i) => piece(cone(0.17, 0.7, 4), i % 2 ? 0xff9af0 : 0x9b5cff, { at: [Math.cos(i * 1.047) * 0.58, Math.sin(i * 1.047) * 0.58, 0], turn: [0, 0, i * 1.047 - Math.PI / 2] })),
+);
+
+/** A steel feather of the rival. It points along x, with its tip at the origin. */
+export const bladeShape = () => join(
+  ...[0, Math.PI / 2].map((turn) => piece(ball(0.5, 1), turn ? 0x8e9cab : 0xc3ced8, { at: [-1.1, 0, 0], turn: [turn, 0, 0], size: [2, 0.55, 0.1] })),
+  piece(cone(0.2, 0.7, 4), 0xff5a3a, { at: [-0.2, 0, 0], turn: [0, 0, -Math.PI / 2] }),
+  piece(box(2.6, 0.06, 0.06), 0xffffff, { at: [-3.4, 0, 0] }),
+);
+
 const eyes = (x: number, y: number, z: number, r: number, color: number) =>
   [-1, 1].map((side) => piece(ball(r, 1), color, { at: [side * x, y, z] }));
 
@@ -160,6 +185,30 @@ export const batWings = () => join(
   piece(sheet([[0.15, 0, 0.25], [0.7, 0.1, 0.42], [1.25, 0, 0.05], [0.98, 0, -0.12], [0.85, 0, -0.42], [0.6, 0, -0.15], [0.42, 0, -0.4], [0.15, 0, -0.2]]), BAT_WING),
 );
 
+const SHOTS = {
+  feather: quill,
+  whale,
+  king: kingShape,
+  fireball: () => join(piece(ball(0.6, 1), 0xffb52a), piece(ball(0.4, 1), 0xfff0a0, { at: [0, 0, 0.35] })),
+  snake,
+  laser: () => join(
+    piece(rod(0.2, 0.2, 3.4, 6), 0x8dff5a, { at: [-1.7, 0, 0], turn: [0, 0, Math.PI / 2] }),
+    piece(rod(0.1, 0.1, 3.6, 6), 0xf0ffe0, { at: [-1.7, 0, 0.14], turn: [0, 0, Math.PI / 2] }),
+    piece(ball(0.3, 1), 0xd8ff9a),
+  ),
+  yetimite,
+  spark,
+  net,
+  bomb: bombShape,
+  hex: hexShape,
+  blade: bladeShape,
+};
+type Shot = keyof typeof SHOTS;
+const SHINING: Shot[] = ['fireball', 'laser', 'spark', 'hex'];
+export const isShot = (look: Flyer['look']): look is Shot => look in SHOTS;
+/** The shape of something a boss throws, for sending it back. */
+export const shotShape = (look: Shot): THREE.BufferGeometry => SHOTS[look]();
+
 /** Draws everything that moves by itself: animals, burning logs, goblins and their arrows. */
 export class Flyers {
   readonly group = new THREE.Group();
@@ -167,44 +216,30 @@ export class Flyers {
   private readonly fish: THREE.InstancedMesh;
   private readonly arrows: THREE.InstancedMesh;
   private readonly goblins: THREE.InstancedMesh;
-  private readonly quills: THREE.InstancedMesh;
   private readonly logs: THREE.InstancedMesh;
-  private readonly fireballs: THREE.InstancedMesh;
-  private readonly snakes: THREE.InstancedMesh;
-  private readonly lasers: THREE.InstancedMesh;
-  private readonly yetimites: THREE.InstancedMesh;
-  private readonly sparks: THREE.InstancedMesh;
-  private readonly nets: THREE.InstancedMesh;
-  private readonly whales: THREE.InstancedMesh;
+  /** What bosses throw. Each kind is made when it first turns up. */
+  private readonly shots: Partial<Record<Shot, THREE.InstancedMesh>> = {};
+  private readonly bright = bendable(new THREE.MeshBasicMaterial({ vertexColors: true }));
+
+  private make(shape: THREE.BufferGeometry, count: number, material: THREE.Material = paint): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(shape, material, count);
+    mesh.castShadow = true;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  private shot(look: Shot): THREE.InstancedMesh {
+    return (this.shots[look] ??= this.make(SHOTS[look](), look === 'whale' || look === 'king' ? 16 : MOST, SHINING.includes(look) ? this.bright : paint));
+  }
 
   constructor() {
-    const make = (shape: THREE.BufferGeometry, count: number, material: THREE.Material = paint) => {
-      const mesh = new THREE.InstancedMesh(shape, material, count);
-      mesh.castShadow = true;
-      mesh.frustumCulled = false;
-      mesh.count = 0;
-      this.group.add(mesh);
-      return mesh;
-    };
-
+    const make = this.make.bind(this);
     this.fish = make(piranha(), MOST);
     this.arrows = make(arrow(), MOST);
     this.goblins = make(goblin(), 24);
-    this.quills = make(quill(), MOST);
-    this.snakes = make(snake(), MOST);
-    this.yetimites = make(yetimite(), MOST);
-    const bright = bendable(new THREE.MeshBasicMaterial({ vertexColors: true }));
-    this.fireballs = make(join(
-      piece(ball(0.6, 1), 0xffb52a), piece(ball(0.4, 1), 0xfff0a0, { at: [0, 0, 0.35] }),
-    ), MOST, bright);
-    this.sparks = make(spark(), MOST, bright);
-    this.nets = make(net(), MOST);
-    this.whales = make(whale(), 16);
-    this.lasers = make(join(
-      piece(rod(0.2, 0.2, 3.4, 6), 0x8dff5a, { at: [-1.7, 0, 0], turn: [0, 0, Math.PI / 2] }),
-      piece(rod(0.1, 0.1, 3.6, 6), 0xf0ffe0, { at: [-1.7, 0, 0.14], turn: [0, 0, Math.PI / 2] }),
-      piece(ball(0.3, 1), 0xd8ff9a),
-    ), MOST, bright);
+
     this.logs = make(join(
       piece(rod(0.42, 0.42, 2, 8), 0x3a2216, { turn: [0, 0, Math.PI / 2] }),
       ...[-1, 1].map((side) => piece(rod(0.36, 0.36, 0.06, 8), 0xff8a2a, { at: [side, 0, 0], turn: [0, 0, Math.PI / 2] })),
@@ -227,10 +262,13 @@ export class Flyers {
   }
 
   update(obstacles: readonly Obstacle[], at: number, time: number, hazards: Hazards): void {
-    const others = [this.logs, this.fish, this.arrows, this.goblins, this.quills, this.fireballs, this.snakes, this.lasers, this.yetimites, this.sparks, this.nets, this.whales];
-    for (const mesh of others) mesh.count = 0;
+    const others = () => [this.logs, this.fish, this.arrows, this.goblins, ...Object.values(this.shots)];
+    for (const mesh of others()) mesh.count = 0;
+    /** How far the stunned ones have fallen. */
+    let fallen = 0;
     const place = (mesh: THREE.InstancedMesh) => {
       if (mesh.count >= mesh.instanceMatrix.count) return;
+      root.position.y -= fallen;
       root.updateMatrix();
       mesh.setMatrixAt(mesh.count++, root.matrix);
     };
@@ -239,7 +277,10 @@ export class Flyers {
     for (const obstacle of obstacles) {
       const { path, pushed = 0 } = obstacle;
       // Other worlds have their own: see beings.ts.
-      if (pushed > PUSH_SECONDS || obstacle.realm) continue;
+      if (pushed > PUSH_SECONDS || (obstacle.realm && !obstacle.boss)) continue;
+      fallen = fall(obstacle.stunned);
+      if (fallen > DEEP) continue;
+      const fires = fallen > 0 ? NO_FIRE : hazards;
       const ahead = obstacle.at - at;
       const flung = 1 + 9 * (pushed / PUSH_SECONDS) ** 1.5;
       obstacle.goblins.forEach(({ x, y }, i) => {
@@ -264,8 +305,18 @@ export class Flyers {
           root.scale.setScalar(1);
           return;
         }
-        // The eagle is drawn in eagle.ts.
-        if (flyer.look === 'eagle' || isBeing(flyer.look)) return;
+        if (flyer.look === 'king') {
+          if (ahead > (flyer.starts ?? 0) || ahead < -14) return;
+          const over = 1 - ahead / (flyer.starts ?? 1);
+          root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung, -ahead);
+          root.rotation.set(Math.max(0, over - 0.8) * 1.4, Math.sin(time * 3 + i) * 0.2, Math.sin(time * 15) * 0.06);
+          root.scale.setScalar(1.02);
+          place(this.shot('king'));
+          root.scale.setScalar(1);
+          return;
+        }
+        // The eagle is drawn in eagle.ts, and the others in villains.ts.
+        if (flyer.look === 'eagle' || flyer.look === 'balloon' || flyer.look === 'rival' || isBeing(flyer.look)) return;
         if (flyer.look === 'feather') {
           const starts = flyer.starts ?? 1;
           if (ahead > starts || obstacle.passed) return;
@@ -273,7 +324,7 @@ export class Flyers {
           root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung, -ahead);
           root.quaternion.setFromUnitVectors(FORWARD, direction.set(next.x - now.x, next.y - now.y, 1).normalize());
           root.scale.setScalar(1.35);
-          place(this.quills);
+          place(this.shot('feather'));
           root.scale.setScalar(1);
           return;
         }
@@ -284,11 +335,11 @@ export class Flyers {
           // Its nose follows its way, and it turns over as it goes past.
           root.rotation.set(Math.max(0, 6 - ahead) * 0.05, Math.sin(time * 2 + i) * 0.25, Math.atan2(now.x - next.x, Math.max(0.05, next.y - now.y)) * 0.6);
           root.scale.setScalar(1.05);
-          place(this.whales);
+          place(this.shot('whale'));
           root.scale.setScalar(1);
           return;
         }
-        if (flyer.look === 'fireball' || flyer.look === 'snake' || flyer.look === 'laser' || flyer.look === 'yetimite' || flyer.look === 'spark' || flyer.look === 'net') {
+        if (isShot(flyer.look)) {
           const starts = flyer.starts ?? 1;
           if (ahead > starts || obstacle.passed) return;
           const next = flyerAt(flyer, ahead - 1);
@@ -301,14 +352,19 @@ export class Flyers {
           if (flyer.look === 'snake') root.quaternion.multiply(twist.setFromAxisAngle(FORWARD, time * 7 + i));
           if (flyer.look === 'yetimite') root.rotation.set(time * 7 + i, time * 3, i);
           if (flyer.look === 'spark') root.rotation.set(0, 0, Math.sin(time * 16 + i * 2) * 0.35);
+          if (flyer.look === 'hex') root.rotation.set(0, 0, time * 9 + i);
+          if (flyer.look === 'bomb') {
+            root.rotation.set(Math.sin(time * 5 + i) * 0.4, 0, Math.sin(time * 6 + i * 2) * 0.5);
+            fires.flame(root.position.x + 0.1, root.position.y + 0.95, root.position.z, 0.7, time + i);
+          }
           if (flyer.look === 'net') root.rotation.set(Math.sin(time * 5 + i) * 0.25, 0, time * 3 + i);
           if (flyer.look === 'fireball') {
             root.rotation.set(0, 0, 0);
             const { x, y, z } = root.position;
             // The flames trail behind it.
-            for (let k = 0; k < 2; k++) hazards.flame(x - direction.x * k * 0.7, y + 0.1 - direction.y * k * 0.7, z - 0.2 - k * 0.8, 1.7 - k * 0.4, time + i + k);
+            for (let k = 0; k < 2; k++) fires.flame(x - direction.x * k * 0.7, y + 0.1 - direction.y * k * 0.7, z - 0.2 - k * 0.8, 1.7 - k * 0.4, time + i + k);
           }
-          place({ fireball: this.fireballs, snake: this.snakes, laser: this.lasers, yetimite: this.yetimites, spark: this.sparks, net: this.nets }[flyer.look]);
+          place(this.shot(flyer.look));
           root.scale.setScalar(1);
           return;
         }
@@ -324,8 +380,8 @@ export class Flyers {
           root.scale.setScalar(1);
           // Burning tips, so they can be seen coming.
           const { x, y, z } = root.position;
-          hazards.flame(x, y - 0.35, z + 0.1, 1.25, time + i);
-          hazards.flame(x - direction.x * 0.6, y - direction.y * 0.6 - 0.2, z - direction.z * 0.6, 0.9, time + i + 2);
+          fires.flame(x, y - 0.35, z + 0.1, 1.25, time + i);
+          fires.flame(x - direction.x * 0.6, y - direction.y * 0.6 - 0.2, z - direction.z * 0.6, 0.9, time + i + 2);
           return;
         }
         if (flyer.look === 'blaze') {
@@ -336,15 +392,16 @@ export class Flyers {
           place(this.logs);
           // The flames trail behind it.
           const { x, y, z } = root.position;
-          for (let k = 0; k < 5; k++) hazards.flame(x - way * (k * 0.55 - 0.9), y + 0.15, z + 0.1, 1.5 - k * 0.12, time + i + k * 1.7, way * (0.5 + k * 0.16));
+          for (let k = 0; k < 5; k++) fires.flame(x - way * (k * 0.55 - 0.9), y + 0.15, z + 0.1, 1.5 - k * 0.12, time + i + k * 1.7, way * (0.5 + k * 0.16));
           return;
         }
         const { body, wings, pace } = this.kinds[flyer.look];
-        if (body.count >= MOST) return;
+        // The queen's bats start with her.
+        if (body.count >= MOST || (flyer.starts && (ahead > flyer.starts || obstacle.passed))) return;
         const next = flyerAt(flyer, ahead - 0.5);
         const beat = Math.sin(time * pace + i * 1.7);
         // The body rises on each stroke, and leans into its turns.
-        root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung - beat * 0.08, -ahead);
+        root.position.set(path.x + (now.x - path.x) * flung, path.y + (now.y - path.y) * flung - beat * 0.08 - fallen, -ahead);
         root.rotation.set(0, (next.x - now.x) * 1.6, (now.x - next.x) * 1.8 + pushed * 12);
         root.updateMatrix();
         body.setMatrixAt(body.count++, root.matrix);
@@ -357,13 +414,14 @@ export class Flyers {
         }
       });
     }
-    for (const mesh of others) mesh.instanceMatrix.needsUpdate = true;
+    for (const mesh of others()) mesh.instanceMatrix.needsUpdate = true;
     for (const { body, wings } of Object.values(this.kinds)) {
       body.instanceMatrix.needsUpdate = true;
       wings.instanceMatrix.needsUpdate = true;
     }
   }
 }
+
 
 const FORWARD = new THREE.Vector3(1, 0, 0);
 const direction = new THREE.Vector3();

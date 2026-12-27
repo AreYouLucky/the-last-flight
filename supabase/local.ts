@@ -21,6 +21,15 @@ export async function openDatabase(): Promise<PGlite> {
   return db;
 }
 
+/** The functions the game may call, with what goes into each. */
+const CALLS: Record<string, string[]> = {
+  submit_flight: ['player', 'name', 'points', 'metres', 'seconds', 'wings', 'engine', 'tail', 'head'],
+  submit_daily_flight: ['day', 'player', 'name', 'points', 'metres', 'seconds'],
+  submit_rush: ['player', 'name', 'seconds', 'wings'],
+  make_challenge: ['player', 'name', 'points', 'flight'],
+  open_challenge: ['id'],
+};
+
 async function serve(port: number): Promise<void> {
   const db = await openDatabase();
   await db.exec('set role anon');
@@ -51,25 +60,23 @@ async function serve(port: number): Promise<void> {
         );
         return reply(200, rows);
       }
-      if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/submit_daily_flight') {
-        let body = '';
-        for await (const part of request) body += part;
-        const f = JSON.parse(body);
-        const { rows } = await db.query<{ place: number }>(
-          'select public.submit_daily_flight($1, $2, $3, $4, $5, $6) as place',
-          [f.p_day, f.p_player, f.p_name, f.p_points, f.p_metres, f.p_seconds],
+      if (request.method === 'GET' && url.pathname === '/rest/v1/rush_flights') {
+        const { rows } = await db.query(
+          'select name, seconds::float as seconds, wings from public.rush_flights order by seconds, flown_at limit $1',
+          [Number(url.searchParams.get('limit') ?? 20)],
         );
-        return reply(200, rows[0].place);
+        return reply(200, rows);
       }
-      if (request.method === 'POST' && url.pathname === '/rest/v1/rpc/submit_flight') {
+      const inputs = CALLS[url.pathname.replace('/rest/v1/rpc/', '')];
+      if (request.method === 'POST' && inputs) {
         let body = '';
         for await (const part of request) body += part;
-        const f = JSON.parse(body);
-        const { rows } = await db.query<{ place: number }>(
-          'select public.submit_flight($1, $2, $3, $4, $5, $6, $7, $8, $9) as place',
-          [f.p_player, f.p_name, f.p_points, f.p_metres, f.p_seconds, f.p_wings, f.p_engine, f.p_tail, f.p_head],
+        const sent = JSON.parse(body);
+        const { rows } = await db.query<{ answer: unknown }>(
+          `select public.${url.pathname.split('/').at(-1)}(${inputs.map((_, i) => `$${i + 1}`).join(', ')}) as answer`,
+          inputs.map((name) => sent[`p_${name}`]),
         );
-        return reply(200, rows[0].place);
+        return reply(200, rows[0].answer);
       }
       return reply(404, { message: 'Not found' });
     } catch (error) {

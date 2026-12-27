@@ -42,11 +42,11 @@ again under More.
 
 ## Screens
 
-- **Title.** One big button to fly, and one row of four small ones: Workshop, Shop,
+- **Title.** One big button to fly with the daily flight next to it, a red Boss Rush button with three bosses and his best on it, and one row of four small ones: Workshop, Shop,
   Leaderboard and More. More holds what is needed less often: profile, missions, music, steering
   (on phones), the story and the ending.
 - **After a crash.** A snapshot of how it ended, with the cause of death and a joke, next to
-  his points. There are 27 causes, each with its own picture and three jokes. He wears his
+  his points. There are 43 causes, each with its own picture and three jokes. He wears his
   own feathers and hat in it. The same joke never comes twice in a row. The causes and jokes are in
   `src/flight/deaths.ts`, the pictures in `src/world/portrait.ts`.
 - Stopping from the pause screen shows no picture: he turned round and flew home.
@@ -58,6 +58,7 @@ again under More.
 | Steer left, right, up, down and diagonally | Slide a finger anywhere to lead him. Or a joystick, tilting the phone, or round direction buttons, chosen under Steering | Arrow keys, W A S D or round buttons | Yes |
 | Light a firework | Firework button | Space or Enter | Yes |
 | Use a sword or a shield | Its button, there when he carries one | Q and E | Yes |
+| Use what he holds: a bomb, a feather, the hook and so on | The round button, with a picture of what is next | R | Yes |
 | Pause: resume, settings, volume, full screen or stop | Button at the top right | P or Escape | Yes |
 
 With Swipe he goes where the finger leads him: 18 pixels for each metre. He stops when it
@@ -85,7 +86,7 @@ One endless flight. It gets faster and the gaps get tighter. The score is points
 one for each metre, plus what he collects and smashes.
 
 He starts with **two hearts**. A hit costs one, and then nothing can hurt him for 2.5 seconds. With
-none left he crashes. A rebirth egg adds a heart, up to five. Clones go before hearts.
+none left he crashes. A rebirth egg adds a heart, up to five. Armor adds more, also to the most he can have. Clones go before hearts.
 
 The place changes every 700 metres: **canyon, forest, cave, snowy mountain**, then the
 canyon again. Each has its own land, light, air and river, and rocks and trunks take on its colours.
@@ -104,7 +105,7 @@ A higher score brings new dangers. Each one is announced, and turns up at once:
 | 900 | Goblin archers | Shoot burning arrows from watchtowers on both sides |
 | 1,200 | Fire | Burning logs, fired across the canyon |
 | 1,600 | Lightning | Thin beams and rings show where it strikes |
-| 2,200 | Double trouble | Two dangers in one place, more and more often |
+| 2,400 | Double trouble | Two dangers in one place, more and more often |
 
 A **close call**, passing something with less than 80 cm to spare, is worth 15 points. Close
 calls in a row count more: twice as much for the second, up to five times. A hit ends the row, and so do
@@ -135,7 +136,7 @@ and every attack leaves a way through. A firework hangs in the air early in each
 
 | Boss | Attacks | How it ends | Points |
 | --- | --- | --- | --- |
-| Giant eagle | Seven: feathers like daggers, and swoops aimed at where he just was. Smashing into it with a firework ends the fight at once. In the nightmare two come together | It gives up | 300, for two 600 |
+| Giant eagle | Ten: feathers like daggers, and swoops aimed at where he just was. For the last four it is the **Storm Eagle**: dark clouds, and gusts that push him. Ramming it with a firework ends the fight at once. In the nightmare two come together | It gives up | 450, for two 900 |
 | Dragon | Five times eight fires at once | An avalanche buries it | 400 |
 | Medusa | Five volleys of snakes. Each time her look turns him to stone for 0.2 seconds | She is pulled back to hell | 400 |
 | Alien invasion | Three saucers, five attacks: shots, and rays that burn the river | They flee | 400 |
@@ -143,6 +144,11 @@ and every attack leaves a way through. A firework hangs in the air early in each
 | Zeus | Five times, at random: lightning that strikes the river, or bolts he throws | His own lightning hits him | 450 |
 | Poseidon | Five times, in turn: whales of water leap out of the river, or the water bursts. Ripples show where | A giant whale swallows him | 450 |
 | Raft nomads | Throw five nets at once to catch him, five times | Their raft falls apart | 350 |
+| Goblin airship | Six: rows of bombs that fall from above. Every third time it comes close: ram the balloon with a firework | The balloon pops | 400 |
+| Piranha King | Six: leaps out of the river. His shadow shows where | A firework in his teeth | 400 |
+| Bat Swarm Queen | Six: swarms, in a dark that she makes herself. A firework lights it up for five seconds | The light is too much for her | 450 |
+| Warp Witch | Eight: hexes that come out of portals. Nothing hurts her but her own shots: fly through a purple ring, and the next one goes back | She is lost in her own portal | 600 |
+| Rival Inventor | Eight, with metal wings. He copies the power the player took last. The first time he comes is after 8,000 points | His wings fall off | 800 |
 
 That is how they start. From 3,000 points on, every stage makes them worse:
 
@@ -160,8 +166,12 @@ Every attack still leaves a way through, there is a firework every six attacks, 
 as much more as it is longer. In later stages these points are multiplied too. It can all be tuned in
 `bosses` and in the `rage` of each stage in `src/config.ts`.
 
-**Hitting back.** A firework lit during a fight, or a swing of the sword, hits the boss: it loses two
-attacks. Smashing into the eagle still ends its fight at once.
+**Hitting back.** Half a second before every attack the boss flashes and its name turns red. Then it can't be hit. Between two attacks it
+has to catch its breath: its name turns green, and it can be hit. A firework, the sword, an egg bomb and most other weapons make it lose two attacks; what is used too early
+waits for the right moment. Now and then a purple **ring** hangs in the air: through it, the next attack goes back to the boss.
+
+**Boss Rush.** All 13 bosses, one after another, in a random order, with five hearts. Only the time counts, and it has a leaderboard of its own for
+who beats them all. `rush` in `src/config.ts` decides how hard they are.
 
 **Three gates.** After every boss he flies through one of three gates, and time slows down while he picks.
 What is in it lasts for the rest of the flight and adds up: a heart, more for each coin, a magnet that never
@@ -170,26 +180,42 @@ stops, two fireworks, two swords, two shields, more eggs, or a smaller chicken. 
 
 ### Warp portals
 
-Now and then a portal turns beside his way: the first one after a few hundred metres, then about one for
-every 1,000 to 1,500. Flying through it is a choice, a little off the safe line. It leads to one of four worlds,
-each once before any comes again. Its colour tells which.
+Now and then **two portals** open, one on each side of his way: a safe one with a green sign and a risky one with a red sign. The sign also
+gives a hint of what is inside. Flying through one is a choice, a little off the safe line. The first pair comes after a few hundred metres.
 
-| World | Portal | What waits there |
-| --- | --- | --- |
-| Underworld | red | Teeth of rock, eruptions of lava, ghosts, and demons who throw burning skulls |
-| Olympus | gold | Marble columns, angels with swords, archers with arrows of light, lightning |
-| Outer space | purple | Glowing asteroids, aliens in saucers who shoot, meteors from every side |
-| The machine | green | A great turning cogwheel to fly through, pistons, loose red cogwheels, workers who throw wrenches |
+| World | What waits there |
+| --- | --- |
+| Underworld | Teeth of rock, eruptions of lava, ghosts, and demons who throw burning skulls |
+| Olympus | Marble columns, angels with swords, archers with arrows of light, lightning |
+| Outer space | Glowing asteroids, aliens who shoot, meteors. Hardly any gravity: each push carries him far |
+| The machine | A great turning cogwheel to fly through, pistons, loose red cogwheels, workers who throw wrenches |
+| Giant Kitchen | Knives, spoons, steam, and a frying pan |
+| Palengke | Stalls, hanging fish, umbrellas in the wind, vendors who throw slippers |
+| EDSA Traffic | Jeepneys and buses, cones, concrete. Their horns push him |
+| Sky Fiesta | Strings of flags, fireworks, bamboo, lechon balloons |
+| Dream Nest | His childhood drawings: crayons, paper planes, doodles, pencils. A page of his notebook hides there |
 
-After about 15 to 20 seconds a blue portal brings him back to the place he left, for 200 points and with a moment of
-safety. The weather, the bosses and the stages wait meanwhile, but the metres count. There are more coins than
-at home. What is dangerous never looks like the scenery: loose cogwheels are red, dangerous asteroids glow.
-The label under the points says where he is and for how long, so nothing covers the middle of the screen.
-New weather turns its own label red for a moment, and all other messages are one small line at the top, or
-below the hearts on a phone held sideways.
+| Special portal | What it does |
+| --- | --- |
+| Gold (safe) | Ten seconds of coins, and nothing in the way |
+| Red | An ambush by a boss with four attacks. Beating it always gives a **rare part** |
+| Mirror | Left is right, and everything counts double |
+| Upside-down | He falls up |
+| Time | The last ten seconds again, with his own ghosts in the way |
+| Glitch | Very rare: the secret level, a mix of all worlds |
 
-The rules are in `src/flight/portals.ts` and `realms.ts`, the numbers in `warp` in `src/config.ts`, and the
-drawing in `src/world/realms.ts` (places), `beings.ts` (who lives there) and `portal.ts`.
+After 10 to 20 seconds a blue portal brings him back to the place he left, for 200 points or more, with a second in which nothing can hurt him
+and nothing in the next 45 metres. The weather, the bosses and the stages wait meanwhile, but the metres count. What is dangerous never looks
+like the scenery. The label under the points says where he is and for how long.
+
+- **Warp chain.** Three portals in a row without a hit: everything counts three times, until he is hit or for 30 seconds.
+- **Send enemies through.** In a boss fight the portal gun catches the next attack, and it comes out at the boss.
+- **Rare parts.** Phoenix feather, storm rivets, moon silk, swift spring and sun crystal. Each is a small help without a bad side. One at a time,
+  under Rare in the workshop. Who has them all gets 100 coins.
+- **His notebook.** Six pages he wrote as a chick, to read under More. The last one brings 500 coins.
+
+The rules are in `src/flight/portals.ts` and `realms.ts`, the numbers in `warp` in `src/config.ts`, and the drawing in `src/world/realms.ts` and
+`worlds.ts` (places), `beings.ts` and `locals.ts` (who lives there) and `portal.ts`. A world is only built when a portal to it comes in sight.
 
 ## In the air
 
@@ -198,17 +224,22 @@ drawing in `src/world/realms.ts` (places), `beings.ts` (who lives there) and `po
 | Coin | Comes in trails of five that usually show the safe way | 10 each |
 | Wind gush | Throws him towards the next opening, a little faster | 20 |
 | Firework | He starts with one and can carry three. Lit, it makes him much faster for 2.2 seconds, and he smashes through everything while the sparks last | 25 for each smash |
-| Blue egg with a ring | **Push all**: shoves away everything in the next 150 metres | 10 for each |
-| Purple pair of eggs | **Clone**: two see-through clones fly beside him for 12 seconds. They collect things too. If he crashes he becomes one of them, so two clones are two more chances until they leave | |
-| Red egg with wings | **Rebirth**: one more heart, up to five | |
-| Sword | He carries up to two. The button, or Q, slices everything in the next 200 metres in half | 10 for each |
-| Shield | He carries up to two. The button, or E, protects him for 8 seconds, and what he hits breaks | 25 for each smash |
-| Slow-motion egg | Everything but the steering slows down for 4 seconds | |
-| Magnet egg | Pulls in everything within 26 metres for 10 seconds | |
-| Golden egg | Double points for 10 seconds | |
-| Tiny egg | Half his size for 8 seconds, so he fits through more | |
-| Corn egg | **Corn cannon**: shoots down animals, snakes and yetimites by itself for 8 seconds | 10 for each |
-| Lantern egg | Lights up the night for 12 seconds. Only in the dark stages | |
+| Golden egg to carry | 12 seconds without a hit bring a big bonus | 400 |
+| Page | Only in the dream nest: a page of his notebook | 100 |
+
+A **power** comes every 15 to 20 seconds, and always right before a boss. Each has its own colour, shape and sound, and its picture blinks in the last
+second before it ends.
+
+| Kind | Powers |
+| --- | --- |
+| Attack | **Egg bomb** clears what is below. **Sili breath**: three seconds of fire. **Boomerang feather** hits on the way out and back. **Tilaok**: a crow that stuns everything alive. **Sword** slices everything in 200 metres. **Corn cannon** shoots animals by itself. **Push all** |
+| Defence | **Eggshell shield** takes one hit, and its pieces hit what is near. **Shield** for 8 seconds. **Decoy chick** that enemies chase. **Second hatch**: he comes back after a crash, once in a flight. **Rebirth**: one more heart. **Clones** |
+| Movement | **Slow-mo goggles** for 3 seconds. **Spring boots** bounce off heads, each bounce worth more. **Tiny chick**. **Grappling hook**: a swing with a burst of speed. **Portal gun**: skips the next 95 metres |
+| Score | **Coin magnet**. **Golden egg**. **Double points**. **Fiesta**: enemies turn into coins for 5 seconds |
+| Risky | **Mystery balut**: a random power, or he is dizzy or heavy for 4 seconds. **Overheated rocket**: very fast, but it explodes if he doesn't let go in 3.2 seconds |
+| At night | **Lantern** |
+
+He holds up to three things for the round button. How often each comes is `powerShares` in `src/config.ts`, next to all other numbers.
 
 ## Missions
 
@@ -276,7 +307,7 @@ crashes, and crows for a new best, a beaten boss and the ending.
 
 ## Equipment
 
-All of it is **free and open from the start**. Every item has a good side and a bad
+Wings, engines, tails and headgear are **free and open from the start**. Every item has a good side and a bad
 side, so there is no best kit, only one that suits the player. He puts it on in the
 workshop, which also has six canvas and six trim colours.
 
@@ -294,6 +325,14 @@ workshop, which also has six canvas and six trim colours.
 | Head | Goggles | Steady | Nothing special |
 | | Miner's lamp | Sees further in bad weather | Slower to answer |
 | | Rain hat | Rain and snow barely slow him | Catches the wind |
+
+**Upgrades.** Coins make an item better, up to level 5: 250, 600, 1,400 and 3,000 coins. Each level makes the good side 10% stronger and the bad side
+15% milder.
+
+**Armor** costs coins and adds hearts, but it is heavy: a padded vest (600 coins), an iron plate (more) and dragon scales (9,000). Upgrades make it lighter, and add a heart
+at the last level.
+
+The daily flight uses no levels and no armor, so it stays the same for everyone.
 
 ## Weather
 
@@ -327,6 +366,15 @@ The Share button on the crash picture makes one picture of the snapshot, the jok
 beat me?", with the address of the game. A phone opens its own share menu. A computer saves the picture and
 copies the words to post with it. It is in `src/share.ts`.
 
+## Beat My Flight
+
+"Race a friend" on the score screen makes a link. Who opens it flies the same course, with the same powers, portals, weather and equipment, next to a pale blue
+ghost of the flight. Whoever gets more points wins. No account is needed, and the friend can send their own flight back.
+
+The link holds the seed of the course, its tape (which dangers came at which obstacle) and where the chicken was every 0.4 seconds. It is kept in Supabase for 90 days, ten
+for each player. Without the database the whole flight goes into the link itself, which is longer. A race never counts for a leaderboard, because its course can be
+practised. It is in `src/race.ts` and `src/world/ghost.ts`.
+
 ## Leaderboard
 
 The 20 flights with the most points, with nickname, wings and distance. One row per player, holding their
@@ -336,12 +384,15 @@ leaderboard, **Profile** changes the nickname, also on the leaderboard itself.
 
 ## Losing
 
-For now one hit ends the flight and the wings fly apart. Later the wings take
-**three hits**: they crack, they lose pieces, then they break.
+Without hearts, clones or a second hatch, one more hit ends the flight and the wings fly apart.
 
-## More power-ups (later)
+## Slow phones
 
-**Glue**, which repairs a wing, once wings can be damaged.
+The game watches how fast its pictures come. Below 45 a second it draws fewer pixels, and then no shadows, until it is smooth (`src/world/quality.ts`).
+
+## Developer menu
+
+With `npm run dev` a small tab at the left edge starts any boss, power or portal. It is not in the online game (`src/dev.ts`).
 
 ## Build order
 

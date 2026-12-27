@@ -36,7 +36,7 @@ export function whereHeWas(before: Point, x: number, y: number, space: number): 
 }
 
 /** Lightning, the rays of the aliens or bursts of water or lava: straight up and down, on both sides of the way through. */
-export function columns(look: 'bolt' | 'ray' | 'geyser' | 'lava', x: number, clearance: number, random: Random): Bar[] {
+export function columns(look: 'bolt' | 'ray' | 'geyser' | 'lava' | 'steam', x: number, clearance: number, random: Random): Bar[] {
   const r = 0.7;
   const bars: Bar[] = [];
   for (const side of [-1, 1]) {

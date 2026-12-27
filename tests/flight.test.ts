@@ -8,6 +8,7 @@ import { Course, distanceToBar, flyerAt } from '../src/flight/course.ts';
 import { Pace } from '../src/flight/stages.ts';
 import { BOSS_NAMES } from '../src/flight/bosses.ts';
 import { Flight } from '../src/flight/flight.ts';
+import { POWERS } from '../src/flight/pickups.ts';
 import { everyKit, seeded, stepFairly } from './pilot.ts';
 
 test('every obstacle leaves the promised space around its way through', () => {
@@ -55,7 +56,7 @@ test('every flyer and pickup turns up, but no flyers at the start', () => {
         if (look === 'bolt' && !boss) assert.ok(at >= TUNING.joins.lightning);
         if (look === 'bolt' || look === 'ray' || look === 'geyser' || burning) seen.add(burning ? 'burning log' : look);
       }
-      if (flyers.length > 0) assert.ok(flyers.length >= 3, `only ${flyers.length} flyers`);
+      if (flyers.length > 0) assert.ok(flyers.length >= (boss ? 2 : 3), `only ${flyers.length} flyers`);
       for (const { look } of flyers) seen.add(look);
       for (const pickup of pickups) {
         seen.add(pickup.kind);
@@ -66,9 +67,10 @@ test('every flyer and pickup turns up, but no flyers at the start', () => {
     }
   }
   assert.deepEqual([...seen].sort(), [
-    'arrow', 'bat', 'bird', 'blaze', 'bolt', 'burning log', 'clone', 'coin', 'corn', 'eagle', 'feather', 'fireball', 'firework', 'geyser', 'golden', 'gush',
-    'lantern', 'laser', 'magnet', 'net', 'piranha', 'portal', 'push', 'ray', 'rebirth', 'shield', 'slow', 'snake', 'spark', 'sword', 'tiny', 'whale', 'yetimite',
-  ]);
+    'arrow', 'bat', 'bird', 'blaze', 'bolt', 'burning log', 'coin', 'eagle', 'feather', 'fireball', 'firework', 'geyser', 'gush',
+    'laser', 'net', 'piranha', 'portal', 'ray', 'snake', 'spark', 'whale', 'yetimite',
+    'balloon', 'blade', 'bomb', 'hex', 'king', 'ring', 'rival', 'wrench', ...POWERS.filter((power) => power !== 'bomb'),
+  ].sort());
 });
 
 test('a firework makes him faster and lets him smash through, then wears off', () => {

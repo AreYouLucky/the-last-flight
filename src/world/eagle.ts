@@ -91,7 +91,7 @@ export class Eagle {
       beat = 2;
     } else if (fighting) {
       if (position.z > 4 && this.swooping) position.set(position.x * 0.5, 24, 14);
-      const from = obstacles.find((obstacle) => obstacle.boss && obstacle.at > at)?.boss?.from[this.number] ?? { x: 0, y: 13 };
+      const from = obstacles.find((obstacle) => obstacle.boss?.kind === 'eagle' && obstacle.at > at)?.boss?.from[this.number] ?? { x: 0, y: 13 };
       position.set(
         damp(position.x, from.x, 2, dt),
         damp(position.y, from.y + Math.sin(time * 1.6 + this.number * 2) * 0.5, 2, dt),
@@ -113,6 +113,21 @@ export class Eagle {
     this.claws.rotation.x = facing === 0 ? -0.5 : 0.7;
     const lift = Math.sin(time * beat + this.number * 1.7);
     this.wings.forEach((wing, i) => { wing.rotation.z = (i === 0 ? 1 : -1) * (lift * (facing === 0 ? 0.12 : 0.42) + 0.16); });
+  }
+
+  get figure(): THREE.Object3D {
+    return this.root;
+  }
+
+  /** Wings up, for its picture. */
+  pose(): void {
+    this.root.visible = true;
+    this.wings.forEach((wing, i) => { wing.rotation.z = i === 0 ? 0.35 : -0.35; });
+  }
+
+  /** Where it is. */
+  get place(): THREE.Vector3 {
+    return this.root.position;
   }
 
   flinch(): void {

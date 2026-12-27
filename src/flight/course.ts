@@ -2,14 +2,16 @@ import { type Stage, TUNING } from '../config.ts';
 import { type Random, columns, spread } from './around.ts';
 import { type Gift, noGifts, offer } from './gifts.ts';
 import { seeded } from './random.ts';
-import { BOSS_NAMES, type Boss, Bosses, attackOf } from './bosses.ts';
+import { BOSS_NAMES, type Boss, Bosses, STORM, attackOf, copyOf, lineUp } from './bosses.ts';
 import type { Handling } from './equipment.ts';
-import { type Pickup, pickupsBetween } from './pickups.ts';
+import { POWER_NAMES, type Pickup, type Power, pickupsBetween, powerBetween, powerFor } from './pickups.ts';
 import { Portals, type Realm } from './portals.ts';
 import { Pace, ramp } from './stages.ts';
+import { type Mode, type Plan, type Tape, blankTape } from './tape.ts';
 import { CALM, type Trouble } from './weather.ts';
 
-export type Look = 'rock' | 'log' | 'branch' | 'bolt' | 'ray' | 'geyser' | 'fang' | 'lava' | 'column' | 'piston' | 'wheel';
+export type Look = 'rock' | 'log' | 'branch' | 'bolt' | 'ray' | 'geyser' | 'fang' | 'lava' | 'column' | 'piston' | 'wheel'
+  | 'spoon' | 'steam' | 'stall' | 'concrete' | 'string' | 'bamboo' | 'crayon';
 
 /** A round bar standing across the flight path: from (ax, ay) to (bx, by), `r` thick. */
 export interface Bar {
@@ -26,7 +28,9 @@ export interface Bar {
 /** An animal, an arrow or a burning log. It moves, and is at (x, y) at the moment he reaches it. */
 export interface Flyer {
   look: 'bird' | 'bat' | 'blaze' | 'piranha' | 'arrow' | 'feather' | 'eagle' | 'fireball' | 'snake' | 'laser' | 'yetimite' | 'spark' | 'whale' | 'net'
-    | 'ghost' | 'skull' | 'angel' | 'light' | 'asteroid' | 'meteor' | 'saucer' | 'beam' | 'cog' | 'wrench';
+    | 'bomb' | 'balloon' | 'king' | 'hex' | 'blade' | 'rival'
+    | 'ghost' | 'skull' | 'angel' | 'light' | 'asteroid' | 'meteor' | 'saucer' | 'beam' | 'cog' | 'wrench'
+    | 'knife' | 'pan' | 'bangus' | 'umbrella' | 'tsinelas' | 'jeepney' | 'bus' | 'cone' | 'kwitis' | 'lechon' | 'plane' | 'doodle' | 'pencil' | 'echo';
   x: number;
   y: number;
   r: number;
@@ -71,9 +75,17 @@ export interface Obstacle {
    * Part of the attack of a boss: its number, counted from 0, how many are still to come after it, and where the
    * boss is. A longer fight `pays` that many times more points.
    */
-  boss?: { kind: Boss; turn: number; left: number; pays: number; furious: boolean; from: { x: number; y: number }[] };
+  boss?: {
+    kind: Boss; turn: number; left: number; pays: number; furious: boolean; from: { x: number; y: number }[];
+    /** The second half of the eagle's fight, which way its gust blows, and what the rival copied. */
+    storm?: boolean;
+    gust?: number;
+    copied?: Power;
+  };
   /** When it strikes, he is turned to stone for a moment. */
   freezes?: boolean;
+  /** When it strikes, a horn pushes him: -1 is to the left. */
+  horn?: number;
   /** The number of the stage that begins here. */
   stage?: number;
   /** Set on the first of its kind, to announce it. */
@@ -84,6 +96,10 @@ export interface Obstacle {
   pushed?: number;
   /** True if the sword cut it in half. Then `pushed` counts too. */
   sliced?: boolean;
+  /** Seconds since everything alive in it was stunned. It drops out of the sky, and can't hurt him any more. */
+  stunned?: number;
+  /** True once its enemies chase the decoy. */
+  lured?: boolean;
   /** What there is to collect on the way here. */
   pickups: Pickup[];
 }
@@ -162,7 +178,8 @@ export function touched(x: number, y: number, ahead: number, obstacle: Obstacle,
     const across = Math.max(0, distanceToBar(at.x, at.y, bar) + bar.r);
     return Math.hypot(across, ahead) < bar.r + body;
   });
-  return bar ?? obstacle.flyers.find((flyer) => {
+  if (bar || obstacle.stunned !== undefined) return bar;
+  return obstacle.flyers.find((flyer) => {
     const now = flyerAt(flyer, ahead);
     return Math.hypot(now.x - x, now.y - y, ahead) < flyer.r + body;
   });
@@ -175,7 +192,7 @@ export function roomToSpare(x: number, y: number, ahead: number, obstacle: Obsta
   const at = amongBars(x, y, ahead, obstacle);
   return Math.min(
     ...obstacle.bars.map((bar) => distanceToBar(at.x, at.y, bar)),
-    ...obstacle.flyers.map((flyer) => {
+    ...(obstacle.stunned === undefined ? obstacle.flyers : []).map((flyer) => {
       const now = flyerAt(flyer, ahead);
       return Math.hypot(now.x - x, now.y - y) - flyer.r;
     }),
@@ -200,7 +217,7 @@ export const pillars: Builder = (x, y, clearance, random) => {
 };
 
 /** Fallen trunks from wall to wall: go over, under or between. */
-const logs: Builder = (x, y, clearance, random) => {
+export const logs: Builder = (x, y, clearance, random) => {
   const burning = random() < 0.4;
   const trunk = (direction: number): Bar => {
     const r = 0.6 + random() * 0.3;
@@ -331,10 +348,19 @@ const FIRST_KINDS = KINDS.filter(({ from }) => from === 0).length;
  */
 export class Course {
   private random: Random;
-  /** The same course for everyone, instead of a new one each time. */
-  private readonly seed: number | undefined;
+  /** Every course can be made again from its seed and its tape. */
+  readonly seed: number;
+  readonly mode: Mode;
+  readonly tape: Tape;
+  /** The last obstacle on the tape of an earlier flight, or 0. */
+  private readonly taped: number;
   /** How many obstacles there were. In the daily flight this decides which dangers come next, not the score. */
   private made = 0;
+  /** In a boss rush: who is still to come. */
+  private readonly line: Boss[] = [];
+  /** The last power he took. His rival copies it. */
+  copied: Power | undefined;
+  private announced: Power | undefined;
   private readonly handling: Handling;
   private nextAt: number = course.firstObstacle;
   private x = 0;
@@ -349,6 +375,7 @@ export class Course {
   /** How many it makes in this fight. */
   private sets = 0;
   private raged = false;
+  private stormy = false;
   /** The gates come next. */
   private gatesDue = false;
   /** What he took from the gates so far. */
@@ -357,34 +384,76 @@ export class Course {
   private readonly portals: Portals;
   /** A portal opens before the next obstacle. */
   private portalDue = false;
+  /** Seconds of flying until the next power, and what the last one was. */
+  private untilPower: number = TUNING.drops.first;
+  private lastPower: Power | undefined;
   private lastAt = 0;
   /** How hard it is at each distance. He flies at its speed. */
   readonly pace = new Pace();
 
-  constructor(handling: Handling, random: Random = Math.random, seed?: number) {
+  constructor(handling: Handling, random: Random = Math.random, { seed, mode = 'normal', tape }: Plan = {}) {
     this.handling = handling;
-    this.random = random;
-    this.seed = seed;
+    this.seed = seed ?? Math.floor(random() * 2 ** 32);
+    this.random = seeded(this.seed);
+    this.mode = mode;
+    this.tape = tape ? { scores: [...tape.scores], marks: [], powers: { ...tape.powers } } : blankTape();
+    this.taped = tape?.scores.length ?? 0;
     this.bosses = new Bosses(() => this.random());
-    this.portals = new Portals(seed ?? Math.floor(random() * 2 ** 32));
+    this.portals = new Portals(this.seed);
+    if (mode !== 'rush') return;
+    this.line = lineUp(this.random);
+    this.known = KINDS.length;
+  }
+
+  /** The score that decides what comes next. On the tape of an earlier flight it is what it was then. */
+  private scoreAt(made: number, score: number): number {
+    if (this.mode === 'daily') return made * TUNING.daily;
+    if (this.mode === 'rush') return TUNING.rush.score;
+    return (this.tape.scores[made] ??= Math.max(score, this.tape.scores.at(-1) ?? 0));
+  }
+
+  /** Sends for a boss, now. Only for trying things out. */
+  summon(boss: Boss, at: number): void {
+    this.nextAt = at;
+    this.lastAt = at - 60;
+    this.gatesDue = false;
+    this.portalDue = false;
+    this.comes(boss, this.pace.at(at));
+  }
+
+  /** The next obstacles are the attacks of this boss. */
+  private comes(boss: Boss, { rage }: Stage): void {
+    this.boss = boss;
+    this.sets = bosses.sets[boss] + rage.extra;
+    this.attacks = this.sets;
+    this.raged = false;
+    this.announced = undefined;
+  }
+
+  /** What the eagle does next is a storm. Returns how many attacks are left to be made. */
+  brew(made: number, score: number): number {
+    if (this.boss !== 'eagle') return 0;
+    const extra = this.attacks - Math.max(0, bosses.storm - made);
+    if (extra > 0) this.shorten('eagle', extra, score);
+    return this.attacks;
   }
 
   /** Sends the boss away before it is done. */
-  chaseOff(score: number): void {
-    if (!this.boss) return;
-    this.skip(this.attacks);
+  chaseOff(boss: Boss, score: number): void {
+    if (this.boss !== boss) return;
+    this.skip(this.attacks, score);
     this.endFight(score);
   }
 
   /** Attacks that never come use up their dice too, so the rest of the course stays the same. */
-  private skip(attacks: number): void {
-    this.made += attacks;
+  private skip(attacks: number, score: number): void {
+    for (let i = 0; i < attacks; i++) this.scoreAt(this.made++, score);
   }
 
-  /** The boss is hurt: it makes this many attacks less. */
-  shorten(attacks: number, score: number): void {
-    if (!this.boss) return;
-    this.skip(Math.min(attacks, this.attacks));
+  /** This boss is hurt: it makes this many attacks less. In a rush the next one may be on its way already, and that is not its fault. */
+  shorten(boss: Boss, attacks: number, score: number): void {
+    if (this.boss !== boss) return;
+    this.skip(Math.min(attacks, this.attacks), score);
     this.sets -= attacks;
     this.attacks -= attacks;
     if (this.attacks <= 0) this.endFight(score);
@@ -402,8 +471,9 @@ export class Course {
   next(score = this.nextAt, trouble: Trouble = CALM): Obstacle {
     const at = this.nextAt;
     // Each obstacle has its own dice, so what one player picks up doesn't change the rest of the course.
-    this.random = this.seed === undefined ? this.random : seeded(this.seed + this.made * 7919);
-    if (this.seed !== undefined) score = this.made * TUNING.daily;
+    this.random = seeded(this.seed + this.made * 7919);
+    score = this.scoreAt(this.made, score);
+    this.tape.marks[this.made] = Math.round(at);
     this.made += 1;
     const isNew = this.pace.reach(score, at);
     const obstacle = this.make(at, score, trouble);
@@ -414,6 +484,8 @@ export class Course {
     const { random, handling, pace } = this;
     const stage = pace.at(at);
     const before = { at: this.lastAt, x: this.x, y: this.y };
+    if (this.boss === 'eagle' && this.attacks <= bosses.storm) trouble = { ...trouble, push: Math.max(trouble.push, bosses.gust) };
+    this.untilPower -= (at - this.lastAt) / (pace.speedAt(at) * handling.speed);
     const clearance = pace.clearanceAt(at, trouble.push / handling.sideSpeed);
     const seconds = Math.max(0, pace.spacingAt(at) - 4) / pace.speedAt(at);
 
@@ -429,6 +501,8 @@ export class Course {
 
     if (this.boss) return this.attack(this.boss, score, at, clearance, before);
     if (this.gatesDue) return this.gates(at);
+    // Closer to the middle, so there is room for a portal on both sides of the way.
+    if (this.portalDue) this.x *= 0.3;
 
     // Never the same kind twice in a row.
     const kinds = KINDS.filter(({ from }) => from <= score).length;
@@ -448,7 +522,7 @@ export class Course {
     const bars = kind.bars?.(x, y, clearance, random) ?? [];
     let flyers = kind.flyers?.(x, y, clearance, random) ?? [];
     // Building takes more or fewer throws, depending on the wind. What comes next has dice of its own.
-    if (this.seed !== undefined) this.random = seeded(this.seed + this.made * 104_729);
+    this.random = seeded(this.seed + this.made * 104_729);
     const dice = this.random;
     let { strikes, debut } = isNew ? kind : { ...kind, debut: undefined };
 
@@ -467,16 +541,14 @@ export class Course {
       if (!this.paired) debut = 'Double trouble!';
       this.paired = true;
     }
-    const portal = this.portalDue ? this.portal(before, { at, x, y }) : undefined;
+    const portals = this.portalDue ? this.pair(before, { at, x, y }) : undefined;
     this.portalDue = false;
-    if (this.portals.due(this.made)) {
+    const rush = this.mode === 'rush';
+    if (!rush && this.portals.due(this.made)) {
       this.portalDue = true;
       this.nextAt += pace.spacingAt(at) * handling.speed;
-    } else if (score >= this.bosses.next) {
-      this.boss = this.bosses.pick();
-      this.sets = bosses.sets[this.boss] + stage.rage.extra;
-      this.attacks = this.sets;
-      this.raged = false;
+    } else if (rush ? this.line.length > 0 : score >= this.bosses.next) {
+      this.comes(this.line.shift() ?? this.bosses.pick(score), stage);
       // Some empty sky, for the boss to arrive in.
       this.nextAt += pace.spacingAt(at) * handling.speed * 1.5;
     }
@@ -494,21 +566,37 @@ export class Course {
       strikes,
       debut,
       goblins: [...new Set(flyers.flatMap(({ from }) => from ?? []))],
-      pickups: portal ? [portal] : pickupsBetween(before, { at, x, y }, dice, this.lucky(stage)),
+      pickups: portals ?? this.fill(before, { at, x, y }, dice, stage),
     };
   }
 
-  /** A portal beside the way to the next obstacle, so it is his choice to fly through it. There is time to do so. */
-  private portal(from: { at: number; x: number; y: number }, to: { at: number; x: number; y: number }): Pickup {
-    const x = (from.x + to.x) / 2;
-    // On the side with the most space.
-    return {
-      kind: 'portal', at: (from.at + to.at) / 2, portal: this.portals.open(), to: { x: to.x, y: to.y },
-      x: x + (x > 0 ? -1 : 1) * TUNING.warp.aside, y: Math.min(11.5, Math.max(4.5, (from.y + to.y) / 2)),
-    };
+  /** What there is to take between two obstacles: a power if it is time for one, or else coins and such. */
+  private fill(from: { at: number; x: number; y: number }, to: { at: number; x: number; y: number }, dice: Random, stage: Stage, power = this.untilPower <= 0): Pickup[] {
+    const { made, tape } = this;
+    // The same powers in the same places as on the tape.
+    const known = made < this.taped;
+    if (known ? !(made in tape.powers) : !power) return pickupsBetween(from, to, dice, this.lucky(stage));
+    const { least, most } = TUNING.drops;
+    const { luck } = this.gifts;
+    const roll = dice();
+    this.lastPower = known ? tape.powers[made] : powerFor(roll, stage.dark > 0, this.lastPower);
+    tape.powers[made] = this.lastPower;
+    this.untilPower = (least + dice() * (most - least)) / (1 + luck * TUNING.gates.luck);
+    return [powerBetween(from, to, dice, this.lastPower)];
   }
 
-  /** With luck, eggs and fireworks turn up more often. */
+  /** Two portals, one on each side of the way to the next obstacle, so it is his choice. There is time to fly through one. */
+  private pair(from: { at: number; x: number; y: number }, to: { at: number; x: number; y: number }): Pickup[] {
+    const { aside } = TUNING.warp;
+    const most = bounds.side - aside - 0.1;
+    const x = Math.min(most, Math.max(-most, (from.x + to.x) / 2));
+    return this.portals.open().map((portal, i) => ({
+      kind: 'portal', at: (from.at + to.at) / 2, portal, to: { x: to.x, y: to.y },
+      x: x + (i === 0 ? -aside : aside), y: Math.min(11.5, Math.max(4.5, (from.y + to.y) / 2)),
+    }));
+  }
+
+  /** With luck, fireworks turn up more often. Powers do too: see `fill`. */
   private lucky(stage: Stage): Stage {
     return { ...stage, rescues: stage.rescues * (1 + this.gifts.luck * TUNING.gates.luck) };
   }
@@ -528,10 +616,16 @@ export class Course {
 
   /** One attack of a boss, built around the way through like any other obstacle. */
   private attack(boss: Boss, score: number, at: number, clearance: number, before: { at: number; x: number; y: number }): Obstacle {
-    const { x, y, random, handling, pace } = this;
+    const { x, y, random, handling, pace, copied } = this;
     const stage = pace.at(at);
     const { eagles, rage } = stage;
     const turn = this.sets - this.attacks;
+    const storm = boss === 'eagle' && this.attacks <= bosses.storm;
+    const brews = storm && !this.stormy;
+    this.stormy = storm;
+    // The rival shows what he copied.
+    const copies = boss === 'rival' && copied !== undefined && copied !== this.announced && copyOf(copied) !== undefined && turn % 4 !== 3;
+    if (copies) this.announced = copied;
     // A fight that began before this stage may be too short for all of it.
     const calm = Math.max(1, this.sets - rage.furious);
     const furious = rage.furious > 0 && turn >= calm;
@@ -539,7 +633,10 @@ export class Course {
     this.raged ||= furious;
     this.attacks -= 1;
     if (this.attacks === 0) this.endFight(score);
-    const { bars, flyers, from, gap, freezes } = attackOf(boss, { turn, x, y, before, clearance, random, eagles, rage, furious });
+    const { bars, flyers, from, gap, freezes, gust } = attackOf(boss, { turn, x, y, before, clearance, random, eagles, rage, furious, storm, copied });
+    // A ring beside the way, that sends the next attack back.
+    const rings = this.attacks > 0 && turn > 0 && flyers.length > 0 && (boss === 'witch' ? turn % 2 === 1 : random() < bosses.ring);
+    const fireworks = turn % (boss === 'queen' ? 3 : 6) === 1;
     // Some empty sky before the gates.
     this.nextAt = at + pace.spacingAt(at) * handling.speed * (gap + (this.gatesDue ? 1.6 : 0));
     this.lastAt = at;
@@ -550,26 +647,25 @@ export class Course {
       flyers,
       strikes: bosses.ahead,
       freezes,
-      boss: { kind: boss, turn, left: this.attacks, pays: this.sets / bosses.sets[boss], furious, from },
+      boss: { kind: boss, turn, left: this.attacks, pays: this.sets / bosses.sets[boss], furious, from, storm, gust, copied: boss === 'rival' ? copied : undefined },
       debut: turn === 0 ? (boss === 'eagle' && eagles === 2 ? 'Two giant eagles!' : BOSS_NAMES[boss].comes)
-        : rages ? BOSS_NAMES[boss].rages : undefined,
+        : brews ? STORM.comes : rages ? BOSS_NAMES[boss].rages : copies ? `He copied: ${POWER_NAMES[copied]}` : undefined,
       goblins: [],
       // A firework, to ram the eagle or to get through one attack. A long fight has more of them.
-      pickups: turn % 6 === 1
-        ? [{ kind: 'firework', at: (before.at + at) / 2, x: (before.x + x) / 2, y: (before.y + y) / 2, to: { x, y } }]
-        : pickupsBetween(before, { at, x, y }, random, this.lucky(stage)),
+      // And there is always a power right before the boss.
+      pickups: rings || fireworks
+        ? [{ kind: fireworks ? 'firework' : 'ring', at: (before.at + at) / 2, x: (before.x + x) / 2, y: (before.y + y) / 2, to: { x, y } }]
+        : this.fill(before, { at, x, y }, random, stage, turn === 0 || this.untilPower <= 0),
     };
   }
 
   private endFight(score: number): void {
     this.attacks = 0;
     this.boss = null;
-    this.gatesDue = true;
+    this.stormy = false;
+    this.gatesDue = this.mode !== 'rush';
     // The next boss comes at the same point, however the fight ended.
-    if (this.seed !== undefined) {
-      this.random = seeded(this.seed - this.made * 7919);
-      score = this.made * TUNING.daily;
-    }
-    this.bosses.rest(score, this.pace.at(this.nextAt).worth);
+    this.random = seeded(this.seed - this.made * 7919);
+    this.bosses.rest(this.scoreAt(this.made, score), this.pace.at(this.nextAt).worth);
   }
 }

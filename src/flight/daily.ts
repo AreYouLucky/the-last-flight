@@ -27,4 +27,4 @@ export function kitOf(day: string): Kit {
 }
 
 /** The same flight for everyone, all day. */
-export const dailyFlight = (day: string): Flight => new Flight(kitOf(day), undefined, seedOf(day));
+export const dailyFlight = (day: string): Flight => new Flight(kitOf(day), undefined, { seed: seedOf(day), mode: 'daily' });

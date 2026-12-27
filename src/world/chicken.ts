@@ -28,6 +28,8 @@ export class Chicken {
   readonly wings = new Wings();
   /** What he wears on his head, and behind his tail. */
   readonly headgear = new THREE.Group();
+  private readonly armor = new THREE.Group();
+  readonly part = new THREE.Group();
   /** A hat from the shop. */
   private readonly hat = new THREE.Group();
   /** The parts with feathers, and which of their corners are light and which are dark. */
@@ -83,7 +85,7 @@ export class Chicken {
       ),
     );
     this.head.add(this.comb, this.headgear, this.hat);
-    this.body.add(this.head, this.tail, this.rockets);
+    this.body.add(this.head, this.tail, this.armor, this.part, this.rockets);
 
     this.ownWings = [-1, 1].map((side) => {
       const wing = solid(
@@ -159,6 +161,7 @@ export class Chicken {
     this.wings.group.visible = on;
     this.headgear.visible = on;
     this.tail.visible = on;
+    this.armor.visible = this.part.visible = on;
   }
 
   /** Makes him see-through, for a clone. Call it after `wear`. */
@@ -177,6 +180,58 @@ export class Chicken {
     this.wearHat(looks.hat);
     this.wearHeadgear(kit.head, !['none', 'halo'].includes(looks.hat));
     this.wearTail(kit.tail, TRIM_COLORS[kit.trim]);
+    this.wearArmor(kit.armor, kit.levels[kit.armor] ?? 1);
+    this.wearPart(kit.part);
+  }
+
+  /** A rare part shines on his back. */
+  private wearPart(part: string): void {
+    discard(this.part);
+    if (part === 'plain') return;
+    const shapes: Record<string, () => THREE.BufferGeometry[]> = {
+      phoenix: () => [-0.3, 0, 0.3].map((turn, i) => piece(ball(0.1, 1), i === 1 ? 0xffd23c : 0xff6a1f, { at: [turn * 0.5, 0.62 - Math.abs(turn) * 0.25, 0.02], size: [0.7, 2.6, 0.35], turn: [0.35, 0, -turn * 1.6] })),
+      rivet: () => [-0.22, 0, 0.22].flatMap((x) => [piece(ball(0.075, 1), 0xdfe9f2, { at: [x, 0.5 - Math.abs(x) * 0.35, 0.05] }), piece(ball(0.04, 0), 0x58b4ff, { at: [x, 0.56 - Math.abs(x) * 0.35, 0.05] })]),
+      silk: () => [piece(new THREE.TorusGeometry(0.3, 0.07, 6, 16), 0xd6c8ff, { at: [0, 0.2, -0.36], turn: [0.5, 0, 0] }), ...[-0.12, 0.12].map((x) => piece(box(0.14, 0.04, 0.75), 0xefe8ff, { at: [x, 0.47, 0.15], turn: [-0.12, x * 2, 0] }))],
+      spring: () => [0, 1, 2, 3].map((i) => piece(new THREE.TorusGeometry(0.13, 0.032, 5, 12), i % 2 ? 0xf2b632 : 0xffe07a, { at: [0, 0.48 + i * 0.075, 0.02], turn: [Math.PI / 2 + 0.2, 0, 0] })),
+      crystal: () => [piece(ball(0.17, 0), 0x7dfcff, { at: [0, 0.6, 0.02], size: [0.75, 1.5, 0.75] }), piece(ball(0.09, 0), 0xffffff, { at: [0.03, 0.66, -0.05], size: [0.6, 1.4, 0.6] }), piece(rod(0.14, 0.18, 0.1, 8), brass, { at: [0, 0.44, 0.02] })],
+    };
+    const make = shapes[part];
+    if (make) this.part.add(solid(...make()));
+  }
+
+  /** Around his chest and back, with a brass stud for each level. */
+  private wearArmor(armor: string, level: number): void {
+    discard(this.armor);
+    if (armor === 'none') return;
+    const [plate, edge] = { padded: [0xb5563a, 0x7d3320], iron: [0x93a3b3, 0x5d6b7a], scale: [0x1f9a6d, 0x0f5f49] }[armor] ?? [brass, wood];
+    const middle = -0.1;
+    const around = (z: number, angle: number, out = 1) => {
+      const wide = Math.sqrt(Math.max(0.05, 1 - (z / 0.6) ** 2));
+      return [Math.sin(angle) * 0.46 * wide * out, Math.cos(angle) * 0.45 * wide * out, z] as [number, number, number];
+    };
+    const parts = [
+      piece(ball(0.475, 2), plate, { at: [0, -0.005, middle], size: [0.96, 0.93, 0.86] }),
+      ...[-0.2, 0.17].map((z) => piece(new THREE.TorusGeometry(z < 0 ? 0.405 : 0.425, 0.035, 6, 18), edge, { at: [0, 0, z] })),
+    ];
+    if (armor === 'padded') {
+      for (let i = 0; i < 8; i++) parts.push(piece(box(0.025, 0.03, 0.36), edge, { at: around(middle, (i / 8) * Math.PI * 2, 1.0), turn: [0, 0, -(i / 8) * Math.PI * 2] }));
+    } else if (armor === 'iron') {
+      parts.push(
+        piece(box(0.09, 0.05, 0.42), edge, { at: [0, 0.445, middle] }),
+        ...[-1, 1].map((side) => piece(ball(0.17, 1), plate, { at: [side * 0.38, 0.22, middle], size: [1, 0.8, 1.2] })),
+      );
+    } else {
+      // Rows of scales that point backwards.
+      for (let row = 0; row < 3; row++) {
+        for (let i = 0; i < 9; i++) {
+          const angle = ((i + (row % 2) / 2) / 9) * Math.PI * 2;
+          parts.push(piece(cone(0.1, 0.2, 4), row % 2 ? plate : 0x37c48d, { at: around(-0.24 + row * 0.15, angle, 1.0), turn: [Math.PI / 2 - 0.25, 0, -angle], size: [1, 1, 0.5] }));
+        }
+      }
+      parts.push(...[0, 1, 2].map((i) => piece(cone(0.06, 0.2, 4), 0xf2b648, { at: [0, 0.52 - i * 0.02, -0.24 + i * 0.17], turn: [0.5, 0, 0] })));
+    }
+    for (let i = 0; i < level; i++) parts.push(piece(ball(0.04, 1), brass, { at: around(0.17, (i - (level - 1) / 2) * 0.32, 1.04) }));
+    this.armor.add(solid(...parts));
   }
 
   private wearHat(hat: string): void {

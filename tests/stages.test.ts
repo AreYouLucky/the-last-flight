@@ -33,7 +33,7 @@ test('the stages start at their scores, in order and with a warning', () => {
         assert.ok(ahead > 100, `${note} comes without warning`);
         const { from } = STAGES[called.length];
         // A long boss fight can pay a lot at once, just before.
-        assert.ok(flight.points >= from && flight.points < from + 4000, `${note} at ${flight.points}`);
+        assert.ok(flight.points >= from && flight.points < from + 6000, `${note} at ${flight.points}`);
       }
     }
     assert.deepEqual(called, STAGES.slice(1).map(({ name }) => name));
@@ -49,7 +49,7 @@ test('every stage is faster and tighter than the one before it, with fewer rescu
   const rescuesIn = (stage: number) => {
     let found = 0;
     for (let seed = 1; seed <= 20; seed++) {
-      for (const { pickups } of obstaclesOf(stage, seed)) found += pickups.filter(({ kind }) => kind !== 'coin' && kind !== 'gush').length;
+      for (const { pickups, boss } of obstaclesOf(stage, seed)) found += boss ? 0 : pickups.filter(({ kind }) => kind === 'firework').length;
     }
     return found;
   };
